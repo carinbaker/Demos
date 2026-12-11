@@ -381,3 +381,68 @@ dialog .primary { background: var(--toolbar); color: #fff; border-color: var(--t
 .family.open .family-btn .fi .svg-icon { color: #fff; }
 .drum-row .label .ic .svg-icon { width: 18px; height: 18px; color: #c4572c; }
 .group-btn .svg-icon { display: inline-block; vertical-align: -3px; }
+
+/* ---------- Watch it: song as scenery out of a train window ---------- */
+.tb .emo { font-size: 18px; line-height: 1; }
+.watch-btn { background: rgba(255,214,10,.3); border-color: #ffd60a; }
+.watch {
+  position: fixed; inset: 0; z-index: 50; display: flex; flex-direction: column;
+  background: #2b2550; height: var(--app-h, 100vh);
+}
+.watch[hidden] { display: none; }
+.watch-bar {
+  display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 8px 12px; color: #fff;
+  background: linear-gradient(100deg, var(--toolbar), var(--toolbar2));
+  padding-top: max(8px, env(safe-area-inset-top));
+}
+.watch-title { font-size: 18px; }
+.watch .play { background: #ef476f; }
+#watch-canvas { flex: 1; width: 100%; min-height: 0; display: block; touch-action: manipulation; }
+.watch-panel {
+  position: absolute; left: 0; right: 0; bottom: 0; max-height: 62%; display: flex; flex-direction: column;
+  background: #fff; border-radius: 22px 22px 0 0; box-shadow: 0 -8px 30px rgba(43,37,80,.35);
+  padding-bottom: env(safe-area-inset-bottom);
+}
+.watch-panel[hidden] { display: none; }
+.watch-panel-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 12px 16px 6px; font-size: 17px; }
+.watch-panel-head button {
+  min-height: 40px; padding: 6px 18px; border-radius: 14px; border: none; font-weight: 700;
+  background: var(--toolbar); color: #fff; box-shadow: 0 3px 0 #3d28a0;
+}
+.watch-list { overflow-y: auto; padding: 4px 12px 14px; touch-action: pan-y; }
+.pic-row { display: flex; align-items: center; gap: 10px; padding: 6px 0; border-top: 2px solid var(--line); }
+.pic-row:first-child { border-top: none; }
+.pic-sound { display: flex; align-items: center; gap: 8px; width: 150px; flex: none; font-weight: 600; font-size: 14px; }
+.pic-sound-icon {
+  width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; flex: none;
+  background: #ffe8cc; font-size: 18px; color: #c2410c;
+}
+.pic-sound-icon .svg-icon { width: 22px; height: 22px; }
+.pic-strip { display: flex; gap: 6px; overflow-x: auto; padding: 4px 2px 6px; touch-action: pan-x; flex: 1; min-width: 0; }
+.pic {
+  flex: none; width: 46px; height: 46px; border-radius: 14px; border: 3px solid transparent;
+  background: #f3f1fb; font-size: 26px; display: grid; place-items: center; padding: 0; cursor: pointer;
+}
+.pic.on { border-color: var(--toolbar); background: #fff3c4; transform: scale(1.08); }
+.pole-ic { display: block; width: 4px; height: 30px; background: #6b4b2a; position: relative; }
+.pole-ic::before { content: ""; position: absolute; top: 2px; left: -9px; width: 22px; height: 4px; background: #4a3320; }
+.pole-ic::after { content: ""; position: absolute; top: -3px; left: -11px; width: 26px; height: 7px; background: radial-gradient(circle at 3px 3px, #ffe066 3px, transparent 3.5px), radial-gradient(circle at 23px 3px, #ffe066 3px, transparent 3.5px); }
+@media (max-width: 560px) {
+  .tb span.emo { display: inline; }
+  .watch-title { display: none; }
+  .watch-bar .spacer { display: block; }
+  .pic-sound { width: 96px; font-size: 12px; }
+  .pic { width: 42px; height: 42px; font-size: 23px; }
+}
+@media (orientation: landscape) and (max-height: 500px) {
+  .watch-bar { padding: 4px 10px; }
+  .watch .play { width: 40px; height: 40px; }
+  .watch-title { font-size: 15px; }
+  .watch-panel { max-height: 75%; }
+}
+.toolbar .tb span.emo, .watch-bar .tb span.emo { display: inline; }
+@media (max-width: 430px) {
+  .toolbar { gap: 5px; }
+  .tempo { min-width: 64px; }
+  .tb { padding: 6px 7px; }
+}
