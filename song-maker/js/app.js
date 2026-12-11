@@ -656,6 +656,19 @@
     if (rebuild || prev !== JSON.stringify(settings)) { syncSettingsUI(); buildGrid(); if (playing) { stop(); play(); } }
     else paintAll();
   }
+  function loadSample(song) {
+    pushUndo(snapshot());
+    const data = SM.sampleSongData(song, { noteNames: settings.noteNames });
+    // Fold the drum groups this song doesn't use, so its drums are easy to find.
+    const used = new Set(data.drums.map(([, id]) => (SM.DRUMS.find((d) => d.id === id) || {}).group));
+    closedGroups = new Set(SM.DRUM_GROUPS.map((g) => g.name).filter((g) => !used.has(g)));
+    try { localStorage.setItem('songmakerplus.closedGroups', JSON.stringify([...closedGroups])); } catch (e) { /* ignore */ }
+    restore(data, true);
+    applyDrumGroups();
+    save();
+    $('#hint-text').textContent = song.icon + ' ' + song.tip;
+    toast(song.name + ' is ready. Press play! (Undo brings your old song back.)');
+  }
   function pushUndo(state) {
     undoStack.push(state);
     if (undoStack.length > 100) undoStack.shift();
@@ -810,6 +823,16 @@
     $('#open-settings').addEventListener('click', () => $('#settings').showModal());
     $('#close-settings').addEventListener('click', () => $('#settings').close());
     $('#open-song').addEventListener('click', () => $('#song-menu').showModal());
+    SM.SONGS.forEach((song) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'sample-song';
+      b.innerHTML = '<span class="sample-icon"></span><span class="sample-name"></span>';
+      b.querySelector('.sample-icon').textContent = song.icon;
+      b.querySelector('.sample-name').textContent = song.name;
+      b.addEventListener('click', () => { $('#song-menu').close(); loadSample(song); });
+      $('#sample-songs').appendChild(b);
+    });
     $('#close-song').addEventListener('click', () => $('#song-menu').close());
     $('#share').addEventListener('click', () => { $('#song-menu').close(); shareLink(); });
     $('#export').addEventListener('click', () => { $('#song-menu').close(); exportFile(); });

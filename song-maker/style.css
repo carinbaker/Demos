@@ -154,8 +154,10 @@ button { cursor: pointer; }
   overscroll-behavior: contain;
   background: rgba(255,255,255,.75);
 }
-.melody-scroll { flex: 1; min-height: 120px; }
-.drum-scroll { flex: none; max-height: 30vh; }
+.melody-scroll { flex: 0 1 auto; min-height: 120px; }
+/* Short melodies leave the spare room to the drums instead of an empty gap. */
+.drum-scroll { flex: 1 1 0; min-height: min(30vh, 220px); }
+body.drums-hidden .melody-scroll { flex: 1 1 auto; }
 body.drums-hidden .drum-scroll { display: none; }
 .drum-toggle {
   border: none; text-align: left; color: #fff; font-weight: 700;
@@ -283,6 +285,16 @@ dialog {
   box-shadow: 0 10px 0 rgba(43,37,80,.15), 0 20px 50px rgba(43,37,80,.3);
   font-family: var(--font); color: var(--ink);
 }
+dialog { max-height: calc(var(--app-h, 100vh) - 24px); overflow-y: auto; }
+dialog h2 + .note + .sample-songs { margin-bottom: 8px; }
+.sample-songs { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+dialog button.sample-song {
+  display: flex; flex-direction: column; align-items: center; gap: 2px; min-height: 76px; padding: 8px 6px;
+  border-color: #ffd166; background: #fff8e1; box-shadow: 0 3px 0 #f4c24d; line-height: 1.15;
+}
+dialog button.sample-song:active { transform: translateY(2px); box-shadow: 0 1px 0 #f4c24d; }
+.sample-icon { font-size: 26px; }
+.sample-name { font-size: 14px; }
 dialog::backdrop { background: rgba(43,37,80,.45); }
 dialog form { display: flex; flex-direction: column; gap: 10px; padding: 20px; }
 dialog h2 { margin: 0 0 4px; font-size: 22px; }
