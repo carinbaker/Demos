@@ -83,6 +83,10 @@ button { cursor: pointer; }
 .chip .count:not(:empty) {
   font-size: 11px; background: var(--c); color: #fff; border-radius: 999px; padding: 1px 6px;
 }
+.chip.loading .dot { animation: pulse 1s ease-in-out infinite; }
+@keyframes pulse { 50% { opacity: .3; transform: scale(.7); } }
+.chip.failed .dot { outline: 2px dashed var(--c); outline-offset: 1px; }
+@media (prefers-reduced-motion: reduce) { .chip.loading .dot { animation: none; opacity: .5; } }
 .chip.eraser .dot { background: #fff; border: 2px dashed var(--muted); }
 .chip.eraser.selected { border-color: var(--muted); }
 
