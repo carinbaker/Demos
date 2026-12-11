@@ -113,13 +113,14 @@ window.SM = window.SM || {};
 
   // Show rows grouped (keeping their order inside each group).
   SM.DRUM_GROUPS = [
-    { name: 'Cymbals & Hats', icon: '🥁' },
-    { name: 'Shakers & Bells', icon: '🔔' },
     { name: 'Drum Kit', icon: '🥁' },
+    { name: 'Cymbals & Hats', icon: 'svg:cymbal' },
+    { name: 'Shakers & Bells', icon: '🔔' },
     { name: 'World Drums', icon: '🪘' },
   ];
   const order = SM.DRUM_GROUPS.map((g) => g.name);
   SM.DRUMS = SM.DRUMS.map((d, i) => [d, i])
     .sort((a, b) => (order.indexOf(a[0].group) - order.indexOf(b[0].group)) || (a[1] - b[1]))
     .map((x) => x[0]);
+  SM.DRUM_BY_ID = Object.fromEntries(SM.DRUMS.map((d) => [d.id, d]));
 })();
