@@ -160,7 +160,7 @@
     if (step < 0) return;
     colCells(step).forEach((c) => c.classList.add('head'));
     // Keep the playhead in view on small screens.
-    const sc = $('#melody-scroll');
+    const sc = document.body.classList.contains('notes-hidden') ? $('#drum-scroll') : $('#melody-scroll');
     const x = step * cellW();
     if (x < sc.scrollLeft || x > sc.scrollLeft + sc.clientWidth - labelW() - cellW()) {
       sc.scrollLeft = Math.max(0, x - 2 * cellW());
@@ -170,12 +170,14 @@
   // ---------------------------------------------------------------- grid
   let melodyCells = []; // [rowIndex][step] (rowIndex 0 = lowest pitch)
   let rulerCells = [];
+  let drumRulerCells = [];
   let drumCells = [];   // [drumIndex][step]
 
   function cellW() { const c = melodyCells[0] && melodyCells[0][0]; return c ? c.offsetWidth : 30; }
   function labelW() { return parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--label-w')); }
   function colCells(step) {
     const out = rulerCells[step] ? [rulerCells[step]] : [];
+    if (drumRulerCells[step]) out.push(drumRulerCells[step]);
     melodyCells.forEach((r) => r[step] && out.push(r[step]));
     drumCells.forEach((r) => r[step] && out.push(r[step]));
     return out;
@@ -201,31 +203,35 @@
     mg.innerHTML = '';
 
     // Beat ruler: count along "1 2 3 4" for every bar.
-    const ruler = document.createElement('div');
-    ruler.className = 'row ruler';
-    const corner = document.createElement('div');
-    corner.className = 'label ruler-corner';
-    const addBar = document.createElement('button');
-    addBar.className = 'add-bar';
-    addBar.type = 'button';
-    addBar.textContent = '➕ Bar';
-    addBar.title = 'Make the song one bar longer';
-    addBar.disabled = settings.bars >= 16;
-    addBar.addEventListener('click', addOneBar);
-    corner.appendChild(addBar);
-    ruler.appendChild(corner);
-    rulerCells = [];
-    for (let s = 0; s < totalSteps; s++) {
-      const c = document.createElement('div');
-      c.className = stepClasses(s).replace('cell', 'tick');
-      if (s % settings.subdivision === 0) {
-        const beat = (s / settings.subdivision) % settings.beatsPerBar + 1;
-        c.textContent = beat;
-        if (beat === 1) c.classList.add('one');
+    const makeRuler = (cells) => {
+      const ruler = document.createElement('div');
+      ruler.className = 'row ruler';
+      const corner = document.createElement('div');
+      corner.className = 'label ruler-corner';
+      const addBar = document.createElement('button');
+      addBar.className = 'add-bar';
+      addBar.type = 'button';
+      addBar.textContent = '➕ Bar';
+      addBar.title = 'Make the song one bar longer';
+      addBar.disabled = settings.bars >= 16;
+      addBar.addEventListener('click', addOneBar);
+      corner.appendChild(addBar);
+      ruler.appendChild(corner);
+      for (let s = 0; s < totalSteps; s++) {
+        const c = document.createElement('div');
+        c.className = stepClasses(s).replace('cell', 'tick');
+        if (s % settings.subdivision === 0) {
+          const beat = (s / settings.subdivision) % settings.beatsPerBar + 1;
+          c.textContent = beat;
+          if (beat === 1) c.classList.add('one');
+        }
+        cells[s] = c;
+        ruler.appendChild(c);
       }
-      rulerCells[s] = c;
-      ruler.appendChild(c);
-    }
+      return ruler;
+    };
+    rulerCells = [];
+    const ruler = makeRuler(rulerCells);
     mg.appendChild(ruler);
     const slurs = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
     slurs.id = 'slurs';
@@ -258,6 +264,11 @@
 
     const dg = $('#drum-grid');
     dg.innerHTML = '';
+    // The drums get their own beat ruler, shown when the notes are folded away (beat studio).
+    drumRulerCells = [];
+    const dr = makeRuler(drumRulerCells);
+    dr.classList.add('drum-ruler');
+    dg.appendChild(dr);
     drumCells = SM.DRUMS.map(() => []);
     SM.DRUMS.forEach((d, i) => {
       const row = document.createElement('div');
@@ -379,11 +390,13 @@
     const base = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--cell-h')) || 24;
     const drumsShown = document.body.classList.contains('drums-hidden') ? 0
       : Math.max(1, document.querySelectorAll('.drum-row:not(.folded)').length);
-    const avail = grids.clientHeight - $('#toggle-drums').offsetHeight - 8;
-    const h = Math.max(base, Math.min(80, Math.floor(avail / (rows.length + 1 + drumsShown))));
+    const notesShown = document.body.classList.contains('notes-hidden') ? 1 : rows.length + 1; // 1 = the drums' own ruler
+    const avail = grids.clientHeight - $('#toggle-drums').offsetHeight - $('#toggle-notes').offsetHeight - 8;
+    const h = Math.max(base, Math.min(80, Math.floor(avail / (notesShown + drumsShown))));
     grids.style.setProperty('--cell-h', h + 'px');
     // The drum area never needs to be taller than its few rows.
-    $('#drum-scroll').style.minHeight = Math.min(drumsShown * h + 4, Math.round(window.innerHeight * 0.3)) + 'px';
+    $('#drum-scroll').style.minHeight = document.body.classList.contains('notes-hidden') ? ''
+      : Math.min(drumsShown * h + 4, Math.round(window.innerHeight * 0.3)) + 'px';
     drawSlurs();
   }
   function addOneBar() {
@@ -918,10 +931,23 @@
     $('#share').addEventListener('click', () => { $('#song-menu').close(); shareLink(); });
     $('#export').addEventListener('click', () => { $('#song-menu').close(); exportFile(); });
     $('#import').addEventListener('change', (e) => { $('#song-menu').close(); if (e.target.files[0]) importFile(e.target.files[0]); e.target.value = ''; });
-    $('#toggle-drums').addEventListener('click', () => {
-      document.body.classList.toggle('drums-hidden');
-      fitRows();
+    // Fold away the notes or the drums (never both). Notes folded = a beat studio.
+    const setFold = (cls, on) => {
+      document.body.classList.toggle(cls, on);
+      $('#toggle-notes').setAttribute('aria-expanded', !document.body.classList.contains('notes-hidden'));
       $('#toggle-drums').setAttribute('aria-expanded', !document.body.classList.contains('drums-hidden'));
+      fitRows();
+    };
+    $('#toggle-drums').addEventListener('click', () => {
+      const hide = !document.body.classList.contains('drums-hidden');
+      if (hide) setFold('notes-hidden', false);
+      setFold('drums-hidden', hide);
+    });
+    $('#toggle-notes').addEventListener('click', () => {
+      const hide = !document.body.classList.contains('notes-hidden');
+      if (hide) setFold('drums-hidden', false);
+      setFold('notes-hidden', hide);
+      if (hide) toast('🥁 Beat studio! Just drums. Tap Notes to bring the notes back.');
     });
 
     document.addEventListener('keydown', (e) => {

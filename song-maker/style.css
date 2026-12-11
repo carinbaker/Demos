@@ -494,3 +494,26 @@ dialog button.tray-item.in { border-color: var(--c); background: #fff; }
 .pic.fw-pic canvas { width: 52px; height: 52px; border-radius: 10px; }
 .pic.fw-pic span { font-size: 10px; font-weight: 700; line-height: 1; max-width: 68px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pic.fw-pic.on { background: #2b2f6e; border-color: #ffd166; }
+.fw-choices { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.fw-colors { display: flex; gap: 8px; overflow-x: auto; padding: 6px 8px 8px; touch-action: pan-x; align-items: center; }
+.fw-swatch {
+  flex: none; width: 32px; height: 32px; border-radius: 50%; border: 3px solid #fff; padding: 0; cursor: pointer; display: grid; place-items: center;
+  box-shadow: 0 0 0 2px #c9c3e6;
+}
+.fw-swatch.own { box-shadow: 0 0 0 2px #c9c3e6, inset 0 0 0 4px #fff; }
+.fw-swatch.own::after { content: "♪"; color: #fff; font-weight: 800; font-size: 13px; text-shadow: 0 1px 2px #0006; }
+.fw-swatch.rainbow { background: conic-gradient(#ff2a3d, #ff8a1f, #ffd23a, #2fe36a, #2fa8ff, #5b5bff, #c04bff, #ff4fb8, #ff2a3d); }
+.fw-swatch.on { box-shadow: 0 0 0 3px #ffd166, 0 0 10px #ffd166; transform: scale(1.15); }
+
+/* ---------- fold away the notes: beat studio ---------- */
+.notes-toggle {
+  border: none; text-align: left; color: #fff; font-weight: 700; padding: 5px 14px; font-size: 13px;
+  background: linear-gradient(100deg, var(--toolbar), #b05be8);
+}
+.notes-toggle::before { content: "🎹 "; }
+.notes-toggle::after { content: " ▾"; }
+body.notes-hidden .notes-toggle::after { content: " ▸  (beat studio)"; font-weight: 600; opacity: .9; }
+body.notes-hidden .melody-scroll { display: none; }
+body.notes-hidden .drum-scroll { flex: 1 1 auto; min-height: 0; max-height: none; }
+.drum-ruler { display: none; }
+body.notes-hidden .drum-ruler { display: flex; }
