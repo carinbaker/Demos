@@ -573,6 +573,16 @@
       if ((e.metaKey || e.ctrlKey) && e.key === 'z') { e.preventDefault(); undo(); }
     });
 
+    // Keep the layout matched to the screen when an iPad or iPhone is rotated.
+    const fitToScreen = () => {
+      const h = window.visualViewport ? window.visualViewport.height : window.innerHeight;
+      document.documentElement.style.setProperty('--app-h', Math.round(h) + 'px');
+    };
+    fitToScreen();
+    window.addEventListener('resize', fitToScreen);
+    window.addEventListener('orientationchange', () => setTimeout(fitToScreen, 250));
+    if (window.visualViewport) window.visualViewport.addEventListener('resize', fitToScreen);
+
     // iOS suspends audio when the app goes to the background.
     document.addEventListener('visibilitychange', () => { if (document.hidden && playing) stop(); });
 
