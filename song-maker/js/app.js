@@ -44,7 +44,24 @@
     drumVoices = {};
     const drumBus = new Tone.Gain(1).connect(limiter);
     SM.DRUMS.forEach((d) => { drumVoices[d.id] = d.make(drumBus); });
+    // Start loading recordings for the instruments this song uses.
+    new Set([current, ...notes.values()]).forEach((id) => { if (SM.INSTRUMENT_BY_ID[id]) voice(id); });
   }
+
+  // Recorded instruments report their loading progress here; the chip shows it.
+  const loadStates = {};
+  SM.setLoadState = function (folder, state) {
+    loadStates[folder] = state;
+    SM.INSTRUMENTS.forEach((inst) => {
+      if (inst.make.folder !== folder) return;
+      const chip = document.querySelector('.chip[data-id="' + inst.id + '"]');
+      if (!chip) return;
+      chip.classList.toggle('loading', state === 'loading');
+      chip.classList.toggle('failed', state === 'failed');
+      chip.title = state === 'loading' ? 'Loading the recording...' :
+        state === 'failed' ? 'Could not load the recording, using a synth instead' : '';
+    });
+  };
 
   function voice(id) {
     if (!voices[id]) voices[id] = SM.INSTRUMENT_BY_ID[id].make(bus);
@@ -348,6 +365,7 @@
 
   function selectInstrument(id, audition) {
     current = id;
+    if (audioReady && id !== 'eraser') voice(id); // start loading its recording
     document.querySelectorAll('.chip').forEach((c) => c.classList.toggle('selected', c.dataset.id === id));
     if (id !== 'eraser') {
       document.documentElement.style.setProperty('--current', SM.INSTRUMENT_BY_ID[id].color);
@@ -388,6 +406,7 @@
     settings = { ...defaults, ...(data.settings || {}) };
     notes = new Map((data.notes || []).filter((n) => SM.INSTRUMENT_BY_ID[n[2]]).map(([s, m, i]) => [s + '|' + m, i]));
     drums = new Set((data.drums || []).map(([s, d]) => s + '|' + d));
+    if (audioReady) new Set(notes.values()).forEach((id) => voice(id)); // load before playback needs them
     if (rebuild || prev !== JSON.stringify(settings)) { syncSettingsUI(); buildGrid(); if (playing) { stop(); play(); } }
     else paintAll();
   }

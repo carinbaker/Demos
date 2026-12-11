@@ -83,6 +83,10 @@ button { cursor: pointer; }
 .chip .count:not(:empty) {
   font-size: 11px; background: var(--c); color: #fff; border-radius: 999px; padding: 1px 6px;
 }
+.chip.loading .dot { animation: pulse 1s ease-in-out infinite; }
+@keyframes pulse { 50% { opacity: .3; transform: scale(.7); } }
+.chip.failed .dot { outline: 2px dashed var(--c); outline-offset: 1px; }
+@media (prefers-reduced-motion: reduce) { .chip.loading .dot { animation: none; opacity: .5; } }
 .chip.eraser .dot { background: #fff; border: 2px dashed var(--muted); }
 .chip.eraser.selected { border-color: var(--muted); }
 
@@ -173,3 +177,33 @@ dialog .primary { background: var(--ink); color: #fff; border-color: var(--ink);
   .drum-scroll { max-height: 24vh; }
 }
 @media (max-height: 500px) { .drum-scroll { max-height: 30vh; } .hint { display: none; } }
+
+/* Phones turned sideways: very little height, plenty of width.
+   Put the controls and the instrument picker side by side in one slim row
+   so the note grid and percussion both fit on screen. */
+@media (orientation: landscape) and (max-height: 500px) {
+  :root { --cell-h: 26px; --cell-w: 34px; }
+  body {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+  .toolbar { grid-column: 1; grid-row: 1; flex-wrap: nowrap; gap: 6px; padding: 5px 8px; }
+  .palette-wrap { grid-column: 2; grid-row: 1; display: flex; align-items: center; border-bottom: none; background: var(--ink); }
+  .grids { grid-column: 1 / -1; grid-row: 2; }
+  .hint { display: none; }
+  .current { display: none; }
+  .play { width: 38px; height: 38px; }
+  .play svg { width: 20px; height: 20px; }
+  .tempo { min-width: 90px; width: 100px; flex: none; }
+  .spacer { display: none; }
+  .tb { padding: 6px 8px; min-height: 36px; }
+  .tb span { display: none; }
+  .tb .ic { width: 19px; height: 19px; }
+  .palette { padding: 5px 8px; gap: 10px; width: 100%; }
+  .family-name { color: rgba(255,255,255,.6); max-height: 34px; font-size: 9px; }
+  .chip { min-height: 34px; padding: 4px 10px 4px 6px; font-size: 13px; }
+  .melody-scroll { min-height: 60px; }
+  .drum-scroll { max-height: 32vh; }
+  .drum-toggle { padding: 2px 12px; font-size: 11px; }
+}
