@@ -17,6 +17,7 @@
     '#21b6c2', '#3a86ff', '#5e60ce', '#9b5de5', '#f15bb5'];
   const SOLFEGE = ['Do', 'Di', 'Re', 'Ri', 'Mi', 'Fa', 'Fi', 'Sol', 'Si', 'La', 'Li', 'Ti'];
   let settings = { ...defaults };
+  let visuals = {}; // "Watch it" mode: sound id -> picture id (plus _scene)
   // "step|midi" -> { i: instrument id, l: length in steps, a: style }
   //   style 'n' normal, 's' smooth (legato), 'b' bouncy (staccato). Long (held) notes have l > 1.
   let notes = new Map();
@@ -115,7 +116,11 @@
     }
     for (const g in groups) voice(groups[g].inst).play(groups[g].freqs, groups[g].dur, time, groups[g].exact);
     for (const d of SM.DRUMS) if (drums.has(step + '|' + d.id)) drumVoices[d.id].play(time);
-    Tone.getDraw().schedule(() => { if (playing) showPlayhead(step); }, time);
+    Tone.getDraw().schedule(() => {
+      if (!playing) return;
+      showPlayhead(step);
+      if (SM.onVisualStep) SM.onVisualStep(step);
+    }, time);
     playStep = (playStep + 1) % totalSteps;
   }
 
@@ -643,6 +648,7 @@
         return out;
       }),
       drums: [...drums].map((k) => { const [s, d] = k.split('|'); return [+s, d]; }),
+      vis: visuals,
     });
   }
   function restore(json, rebuild) {
@@ -652,6 +658,7 @@
     notes = new Map((data.notes || []).filter((n) => SM.INSTRUMENT_BY_ID[n[2]])
       .map(([s, m, i, l, a]) => [s + '|' + m, { i, l: l || 1, a: a || 'n' }]));
     drums = new Set((data.drums || []).map(([s, d]) => s + '|' + d));
+    visuals = { ...(data.vis || {}) };
     if (audioReady) new Set([...notes.values()].map((n) => n.i)).forEach((id) => voice(id)); // load before playback needs them
     if (rebuild || prev !== JSON.stringify(settings)) { syncSettingsUI(); buildGrid(); if (playing) { stop(); play(); } }
     else paintAll();
@@ -861,12 +868,20 @@
     // iOS suspends audio when the app goes to the background.
     document.addEventListener('visibilitychange', () => { if (document.hidden && playing) stop(); });
 
+    SM.initWatch();
+
     if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
       navigator.serviceWorker.register('sw.js').catch(() => {});
     }
   }
 
   // Expose a little for testing in the console.
-  window.SongMaker = { play, stop, get notes() { return notes; }, get drums() { return drums; }, snapshot, restore };
+  window.SongMaker = {
+    play, stop, snapshot, restore, stepDuration,
+    get notes() { return notes; }, get drums() { return drums; }, get playing() { return playing; },
+    get rows() { return rows; }, get totalSteps() { return totalSteps; },
+    get visuals() { return visuals; },
+    setVisual(id, pic) { visuals[id] = pic; save(); },
+  };
   document.addEventListener('DOMContentLoaded', init);
 })();

@@ -33,6 +33,7 @@
     <button id="undo" class="tb" title="Undo" aria-label="Undo"><svg class="ic" viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg><span>Undo</span></button>
     <button id="clear" class="tb" title="Clear all notes" aria-label="Clear"><svg class="ic" viewBox="0 0 24 24"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M6 6l1 14h10l1-14"/></svg><span>Clear</span></button>
     <button id="open-settings" class="tb" title="Scale, range and length" aria-label="Settings"><svg class="ic" viewBox="0 0 24 24"><line x1="4" y1="6" x2="20" y2="6"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="18" x2="20" y2="18"/><circle cx="9" cy="6" r="2"/><circle cx="15" cy="12" r="2"/><circle cx="8" cy="18" r="2"/></svg><span>Settings</span></button>
+    <button id="open-watch" class="tb watch-btn" title="Watch your song as a moving picture" aria-label="Watch"><span class="emo">🚂</span><span>Watch</span></button>
     <button id="open-song" class="tb" title="Share, save or open a song" aria-label="Song"><svg class="ic" viewBox="0 0 24 24"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg><span>Song</span></button>
   </header>
 
@@ -92,6 +93,26 @@
     </form>
   </dialog>
 
+  <div id="watch" class="watch" hidden>
+    <div class="watch-bar">
+      <button id="watch-play" class="play" aria-label="Play or stop">
+        <svg class="i-play" viewBox="0 0 24 24"><path d="M7 4v16l13-8z"/></svg>
+        <svg class="i-stop" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="1.5"/></svg>
+      </button>
+      <b class="watch-title">🚂 Look out the window!</b>
+      <div class="spacer"></div>
+      <button id="watch-pics" class="tb"><span class="emo">🎨</span><span>Pictures</span></button>
+      <button id="watch-surprise" class="tb"><span class="emo">🎲</span><span>Surprise me</span></button>
+      <button id="watch-scene" class="tb">🌞 Day</button>
+      <button id="watch-close" class="tb" aria-label="Close"><span class="emo">✕</span><span>Close</span></button>
+    </div>
+    <canvas id="watch-canvas"></canvas>
+    <div id="watch-panel" class="watch-panel" hidden>
+      <div class="watch-panel-head"><b>🎨 Pick a picture for each sound</b><button id="watch-panel-done" type="button" class="primary">Done</button></div>
+      <div id="watch-list" class="watch-list"></div>
+    </div>
+  </div>
+
   <div id="toast" class="toast" role="status"></div>
   <!-- Used to let sound play on iPhone even when the silent switch is on -->
   <audio id="silence" src="silence.wav" loop playsinline preload="auto"></audio>
@@ -99,6 +120,7 @@
   <script src="vendor/Tone.js"></script>
   <script src="js/icons.js"></script>
   <script src="js/songs.js"></script>
+  <script src="js/watch.js"></script>
   <script src="js/music.js"></script>
   <script src="js/samples.js"></script>
   <script src="js/instruments.js"></script>
