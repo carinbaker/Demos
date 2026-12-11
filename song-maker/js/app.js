@@ -9,7 +9,13 @@
     bars: 4, beatsPerBar: 4, subdivision: 2,
     scale: 'Major', root: 0, startOctave: 4, octaves: 2,
     tempo: 120,
+    noteNames: 'letters', // or 'solfege' (Do Re Mi, with Do on the scale's starting note)
   };
+
+  // A rainbow colour for each of the 12 notes, so each note name always has its own colour.
+  const RAINBOW = ['#ff4d6d', '#ff6f59', '#ff9f1c', '#ffbf1f', '#ffd60a', '#7ed957', '#2fbf71',
+    '#21b6c2', '#3a86ff', '#5e60ce', '#9b5de5', '#f15bb5'];
+  const SOLFEGE = ['Do', 'Di', 'Re', 'Ri', 'Mi', 'Fa', 'Fi', 'Sol', 'Si', 'La', 'Li', 'Ti'];
   let settings = { ...defaults };
   let notes = new Map();  // "step|midi" -> instrument id
   let drums = new Set();  // "step|drumId"
@@ -141,12 +147,13 @@
 
   // ---------------------------------------------------------------- grid
   let melodyCells = []; // [rowIndex][step] (rowIndex 0 = lowest pitch)
+  let rulerCells = [];
   let drumCells = [];   // [drumIndex][step]
 
   function cellW() { const c = melodyCells[0] && melodyCells[0][0]; return c ? c.offsetWidth : 30; }
   function labelW() { return parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--label-w')); }
   function colCells(step) {
-    const out = [];
+    const out = rulerCells[step] ? [rulerCells[step]] : [];
     melodyCells.forEach((r) => r[step] && out.push(r[step]));
     drumCells.forEach((r) => r[step] && out.push(r[step]));
     return out;
@@ -170,14 +177,41 @@
     // Melody grid: highest pitch at the top.
     const mg = $('#melody-grid');
     mg.innerHTML = '';
+
+    // Beat ruler: count along "1 2 3 4" for every bar.
+    const ruler = document.createElement('div');
+    ruler.className = 'row ruler';
+    const corner = document.createElement('div');
+    corner.className = 'label';
+    corner.textContent = 'Beat';
+    ruler.appendChild(corner);
+    rulerCells = [];
+    for (let s = 0; s < totalSteps; s++) {
+      const c = document.createElement('div');
+      c.className = stepClasses(s).replace('cell', 'tick');
+      if (s % settings.subdivision === 0) {
+        const beat = (s / settings.subdivision) % settings.beatsPerBar + 1;
+        c.textContent = beat;
+        if (beat === 1) c.classList.add('one');
+      }
+      rulerCells[s] = c;
+      ruler.appendChild(c);
+    }
+    mg.appendChild(ruler);
     melodyCells = rows.map(() => []);
     for (let r = rows.length - 1; r >= 0; r--) {
       const midi = rows[r];
       const row = document.createElement('div');
       row.className = 'row' + (midi % 12 === settings.root ? ' root-row' : '');
       const label = document.createElement('div');
-      label.className = 'label';
-      label.textContent = SM.midiToName(midi);
+      label.className = 'label note-label';
+      const solfege = settings.noteNames === 'solfege';
+      const idx = solfege ? (midi - settings.root + 120) % 12 : midi % 12;
+      label.style.setProperty('--n', RAINBOW[idx]);
+      label.innerHTML = '<span class="nn"></span><span class="oct"></span>';
+      label.querySelector('.nn').textContent = solfege ? SOLFEGE[idx] : SM.NOTE_NAMES[midi % 12];
+      label.querySelector('.oct').textContent = solfege ? '' : Math.floor(midi / 12) - 1;
+      label.title = SM.midiToName(midi);
       row.appendChild(label);
       for (let s = 0; s < totalSteps; s++) {
         const cell = document.createElement('div');
@@ -197,7 +231,10 @@
       row.className = 'row drum-row';
       const label = document.createElement('div');
       label.className = 'label';
-      label.textContent = d.name;
+      label.innerHTML = '<span class="ic"></span><span class="dn"></span>';
+      label.querySelector('.ic').textContent = d.icon || '';
+      label.querySelector('.dn').textContent = d.name;
+      label.title = d.name;
       row.appendChild(label);
       for (let s = 0; s < totalSteps; s++) {
         const cell = document.createElement('div');
@@ -217,10 +254,10 @@
     const inst = notes.get(s + '|' + rows[r]);
     if (inst) {
       cell.classList.add('on');
-      cell.style.background = SM.INSTRUMENT_BY_ID[inst].color;
+      cell.style.setProperty('--note', SM.INSTRUMENT_BY_ID[inst].color);
     } else {
       cell.classList.remove('on');
-      cell.style.background = '';
+      cell.style.removeProperty('--note');
     }
   }
   function paintDrumCell(i, s) {
@@ -261,7 +298,7 @@
       }
       if (stroke.kind !== 'm') return;
       if (stroke.mode === 'erase') { notes.delete(k); }
-      else { notes.set(k, current); preview(rows[r], current); }
+      else { notes.set(k, current); preview(rows[r], current); popCell(melodyCells[r][s]); }
       paintMelodyCell(r, s);
     } else {
       const k = s + '|' + SM.DRUMS[r].id;
@@ -271,9 +308,17 @@
       }
       if (stroke.kind !== 'd') return;
       if (stroke.mode === 'erase') drums.delete(k);
-      else { drums.add(k); previewDrum(SM.DRUMS[r].id); }
+      else { drums.add(k); previewDrum(SM.DRUMS[r].id); popCell(drumCells[r][s]); }
       paintDrumCell(r, s);
     }
+  }
+
+  // A little "pop" when a note is placed.
+  function popCell(cell) {
+    if (!cell) return;
+    cell.classList.remove('pop');
+    void cell.offsetWidth; // restart the animation
+    cell.classList.add('pop');
   }
 
   function onPointerDown(e) {
@@ -348,6 +393,7 @@
         b.dataset.id = inst.id;
         b.style.setProperty('--c', inst.color);
         b.innerHTML = '<span class="dot"></span><span class="nm"></span><span class="count"></span>';
+        b.querySelector('.dot').textContent = inst.icon || '';
         b.querySelector('.nm').textContent = inst.name;
         b.addEventListener('click', () => selectInstrument(inst.id, true));
         group.appendChild(b);
@@ -357,7 +403,7 @@
     const er = document.createElement('button');
     er.className = 'chip eraser';
     er.dataset.id = 'eraser';
-    er.innerHTML = '<span class="dot"></span><span class="nm">Eraser</span>';
+    er.innerHTML = '<span class="dot">🧽</span><span class="nm">Eraser</span>';
     er.addEventListener('click', () => selectInstrument('eraser'));
     pal.prepend(er);
     selectInstrument(current);
@@ -369,7 +415,7 @@
     document.querySelectorAll('.chip').forEach((c) => c.classList.toggle('selected', c.dataset.id === id));
     if (id !== 'eraser') {
       document.documentElement.style.setProperty('--current', SM.INSTRUMENT_BY_ID[id].color);
-      $('#current-name').textContent = SM.INSTRUMENT_BY_ID[id].name;
+      $('#current-name').textContent = (SM.INSTRUMENT_BY_ID[id].icon || '') + ' ' + SM.INSTRUMENT_BY_ID[id].name;
       if (audition) {
         const mid = rows[Math.floor(rows.length / 2)] || 60;
         preview(mid, id);
@@ -480,6 +526,7 @@
     fillSelect($('#set-octaves'), [1, 2, 3, 4, 5].map((o) => [o, o + (o === 1 ? ' octave' : ' octaves')]));
     fillSelect($('#set-bars'), Array.from({ length: 16 }, (_, i) => [i + 1, String(i + 1)]));
     fillSelect($('#set-beats'), [2, 3, 4, 5, 6, 7].map((o) => [o, String(o)]));
+    fillSelect($('#set-names'), [['letters', 'Letters (C D E)'], ['solfege', 'Do Re Mi']]);
     fillSelect($('#set-subdiv'), [[1, '1 (quarter notes)'], [2, '2 (eighth notes)'], [3, '3 (triplets)'], [4, '4 (sixteenth notes)']]);
     syncSettingsUI();
     $('#settings-form').addEventListener('change', () => {
@@ -491,6 +538,7 @@
       settings.bars = +$('#set-bars').value;
       settings.beatsPerBar = +$('#set-beats').value;
       settings.subdivision = +$('#set-subdiv').value;
+      settings.noteNames = $('#set-names').value;
       buildGrid();
       const ms = $('#melody-scroll'); ms.scrollTop = (ms.scrollHeight - ms.clientHeight) / 2;
       if (playing) { stop(); play(); }
@@ -505,6 +553,7 @@
     $('#set-bars').value = settings.bars;
     $('#set-beats').value = settings.beatsPerBar;
     $('#set-subdiv').value = settings.subdivision;
+    $('#set-names').value = settings.noteNames;
     $('#tempo').value = settings.tempo;
     $('#tempo-val').textContent = settings.tempo;
   }
