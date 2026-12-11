@@ -489,3 +489,4 @@ dialog button.tray-item.in { border-color: var(--c); background: #fff; }
   .tray-grid { grid-template-columns: 1fr 1fr; }
   dialog button.tray-item { font-size: 13px; }
 }
+.watch-bar .tb[hidden] { display: none; }
