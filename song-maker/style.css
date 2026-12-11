@@ -489,3 +489,8 @@ dialog button.tray-item.in { border-color: var(--c); background: #fff; }
   .tray-grid { grid-template-columns: 1fr 1fr; }
   dialog button.tray-item { font-size: 13px; }
 }
+.watch-bar .tb[hidden] { display: none; }
+.pic.fw-pic { width: 74px; height: 78px; flex-direction: column; display: flex; align-items: center; justify-content: center; gap: 2px; padding: 3px; background: #1a1f4a; color: #fff; }
+.pic.fw-pic canvas { width: 52px; height: 52px; border-radius: 10px; }
+.pic.fw-pic span { font-size: 10px; font-weight: 700; line-height: 1; max-width: 68px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pic.fw-pic.on { background: #2b2f6e; border-color: #ffd166; }

@@ -956,6 +956,7 @@
     play, stop, snapshot, restore, stepDuration,
     get notes() { return notes; }, get drums() { return drums; }, get playing() { return playing; },
     get rows() { return rows; }, get totalSteps() { return totalSteps; },
+    get stepsPerBar() { return settings.beatsPerBar * settings.subdivision; },
     get visuals() { return visuals; },
     setVisual(id, pic) { visuals[id] = pic; save(); },
   };
