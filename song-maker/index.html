@@ -37,7 +37,15 @@
   </header>
 
   <nav class="palette-wrap" aria-label="Instruments">
-    <div class="current">Painting with <b id="current-name">Soft Piano</b></div>
+    <div class="palette-top">
+      <div class="current">Painting with <b id="current-name">Grand Piano</b></div>
+      <div class="styles" role="group" aria-label="Note style">
+        <button class="style-btn" data-style="n" title="Normal notes"><span class="si">🔵</span><span class="sl">Normal</span></button>
+        <button class="style-btn" data-style="long" title="Long notes (held notes): drag sideways to stretch"><span class="si">➖</span><span class="sl">Long<small>held</small></span></button>
+        <button class="style-btn" data-style="s" title="Smooth notes (legato)"><span class="si">🌊</span><span class="sl">Smooth<small>legato</small></span></button>
+        <button class="style-btn" data-style="b" title="Bouncy notes (staccato)"><span class="si">🏀</span><span class="sl">Bouncy<small>staccato</small></span></button>
+      </div>
+    </div>
     <div id="palette" class="palette"></div>
   </nav>
 
@@ -51,7 +59,7 @@
     </div>
   </main>
 
-  <p class="hint">🎨 Pick a sound, then tap or drag to paint notes. Tap a note again to remove it.
+  <p class="hint"><span id="hint-text">🎨 Pick a sound, then tap or drag to paint notes.</span> Tap a note again to remove it.
     <span class="touch-only">Use two fingers to scroll the grid.</span></p>
 
   <dialog id="settings">
@@ -86,6 +94,7 @@
   <audio id="silence" src="silence.wav" loop playsinline preload="auto"></audio>
 
   <script src="vendor/Tone.js"></script>
+  <script src="js/icons.js"></script>
   <script src="js/music.js"></script>
   <script src="js/samples.js"></script>
   <script src="js/instruments.js"></script>
