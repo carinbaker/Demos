@@ -6,8 +6,8 @@
 
   // ---------------------------------------------------------------- state
   const defaults = {
-    bars: 4, beatsPerBar: 4, subdivision: 2,
-    scale: 'Major', root: 0, startOctave: 4, octaves: 2,
+    bars: 1, beatsPerBar: 4, subdivision: 2,
+    scale: 'Major', root: 0, startOctave: 4, octaves: 1,
     tempo: 120,
     noteNames: 'letters', // or 'solfege' (Do Re Mi, with Do on the scale's starting note)
   };
@@ -17,6 +17,12 @@
     '#21b6c2', '#3a86ff', '#5e60ce', '#9b5de5', '#f15bb5'];
   const SOLFEGE = ['Do', 'Di', 'Re', 'Ri', 'Mi', 'Fa', 'Fi', 'Sol', 'Si', 'La', 'Li', 'Ti'];
   let settings = { ...defaults };
+  // The sounds shown in the top bar ("kit"). Start small; more come from the sound tray.
+  const KIT_KEY = 'songmakerplus.kit';
+  const STARTER_KIT = ['piano', 'snare', 'steelguitar', 'ebass'];
+  const isDrum = (id) => !!SM.DRUM_BY_ID[id];
+  let kit = STARTER_KIT.slice();
+  try { const k = JSON.parse(localStorage.getItem(KIT_KEY)); if (Array.isArray(k) && k.length) kit = k; } catch (e) { /* ignore */ }
   let visuals = {}; // "Watch it" mode: sound id -> picture id (plus _scene)
   // "step|midi" -> { i: instrument id, l: length in steps, a: style }
   //   style 'n' normal, 's' smooth (legato), 'b' bouncy (staccato). Long (held) notes have l > 1.
@@ -198,8 +204,15 @@
     const ruler = document.createElement('div');
     ruler.className = 'row ruler';
     const corner = document.createElement('div');
-    corner.className = 'label';
-    corner.textContent = 'Beat';
+    corner.className = 'label ruler-corner';
+    const addBar = document.createElement('button');
+    addBar.className = 'add-bar';
+    addBar.type = 'button';
+    addBar.textContent = '➕ Bar';
+    addBar.title = 'Make the song one bar longer';
+    addBar.disabled = settings.bars >= 16;
+    addBar.addEventListener('click', addOneBar);
+    corner.appendChild(addBar);
     ruler.appendChild(corner);
     rulerCells = [];
     for (let s = 0; s < totalSteps; s++) {
@@ -246,21 +259,7 @@
     const dg = $('#drum-grid');
     dg.innerHTML = '';
     drumCells = SM.DRUMS.map(() => []);
-    let lastGroup = null;
     SM.DRUMS.forEach((d, i) => {
-      if (d.group && d.group !== lastGroup) {
-        lastGroup = d.group;
-        const g = SM.DRUM_GROUPS.find((x) => x.name === d.group) || { name: d.group, icon: '' };
-        const head = document.createElement('div');
-        head.className = 'row group-row';
-        const btn = document.createElement('button');
-        btn.className = 'group-btn';
-        btn.dataset.group = d.group;
-        btn.textContent = g.icon + ' ' + g.name;
-        btn.addEventListener('click', () => toggleDrumGroup(d.group));
-        head.appendChild(btn);
-        dg.appendChild(head);
-      }
       const row = document.createElement('div');
       row.className = 'row drum-row';
       row.dataset.group = d.group || '';
@@ -280,7 +279,11 @@
       }
       dg.appendChild(row);
     });
-    applyDrumGroups();
+    const empty = document.createElement('div');
+    empty.className = 'no-drums';
+    empty.innerHTML = 'No drums yet. Tap <b>➕ More sounds</b> to add some.';
+    dg.appendChild(empty);
+    applyDrumRows();
     paintAll();
   }
 
@@ -356,24 +359,42 @@
       svg.innerHTML = parts.join('');
     });
   }
-  // Fold-up percussion groups (remembered on this device). Hidden rows still play.
-  let closedGroups = new Set();
-  try { closedGroups = new Set(JSON.parse(localStorage.getItem('songmakerplus.closedGroups') || '[]')); } catch (e) { /* ignore */ }
-  function applyDrumGroups() {
-    document.querySelectorAll('.drum-row').forEach((row) => row.classList.toggle('folded', closedGroups.has(row.dataset.group)));
-    document.querySelectorAll('.group-btn').forEach((b) => {
-      const closed = closedGroups.has(b.dataset.group);
-      b.classList.toggle('closed', closed);
-      b.setAttribute('aria-expanded', !closed);
-      // Show how many hits are hiding in a folded group.
-      const n = [...drums].filter((k) => { const d = SM.DRUMS.find((x) => x.id === k.split('|')[1]); return d && d.group === b.dataset.group; }).length;
-      b.dataset.count = closed && n ? n : '';
+  // Only the drums in the kit (or used in the song) get a row. Hidden rows still play.
+  function applyDrumRows() {
+    let shown = 0;
+    document.querySelectorAll('.drum-row').forEach((row, i) => {
+      const id = SM.DRUMS[i].id;
+      const show = kit.includes(id);
+      row.classList.toggle('folded', !show);
+      if (show) shown++;
     });
+    const e = document.querySelector('.no-drums');
+    if (e) e.hidden = shown > 0;
+    fitRows();
   }
-  function toggleDrumGroup(name) {
-    closedGroups.has(name) ? closedGroups.delete(name) : closedGroups.add(name);
-    try { localStorage.setItem('songmakerplus.closedGroups', JSON.stringify([...closedGroups])); } catch (e) { /* ignore */ }
-    applyDrumGroups();
+  // A small grid grows taller to fill the screen, so the notes are big and easy to tap.
+  function fitRows() {
+    const grids = $('.grids');
+    if (!grids) return;
+    const base = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--cell-h')) || 24;
+    const drumsShown = document.body.classList.contains('drums-hidden') ? 0
+      : Math.max(1, document.querySelectorAll('.drum-row:not(.folded)').length);
+    const avail = grids.clientHeight - $('#toggle-drums').offsetHeight - 8;
+    const h = Math.max(base, Math.min(80, Math.floor(avail / (rows.length + 1 + drumsShown))));
+    grids.style.setProperty('--cell-h', h + 'px');
+    // The drum area never needs to be taller than its few rows.
+    $('#drum-scroll').style.minHeight = Math.min(drumsShown * h + 4, Math.round(window.innerHeight * 0.3)) + 'px';
+    drawSlurs();
+  }
+  function addOneBar() {
+    if (settings.bars >= 16) return;
+    pushUndo(snapshot());
+    settings.bars += 1;
+    syncSettingsUI(); buildGrid(); save();
+    if (playing) { stop(); play(); }
+    const ms = $('#melody-scroll');
+    requestAnimationFrame(() => { ms.scrollLeft = ms.scrollWidth; });
+    toast('Now ' + settings.bars + ' bars long. (Settings can make it shorter.)');
   }
 
   function paintDrumCell(i, s) {
@@ -531,55 +552,118 @@
   // ---------------------------------------------------------------- instrument palette
   const FAMILY_ICONS = { 'Keys': '🎹', 'Mallets & Bells': 'svg:xylophone', 'Guitars & Bass': '🎸', 'Strings': '🎻',
     'Woodwinds': '🎷', 'Brass': '🎺', 'Synths & Pads': 'svg:synth' };
-  // Only one family of instruments is open at a time, so the list stays short.
-  let openFam = null;
-  function openFamily(fam) {
-    openFam = fam;
-    document.querySelectorAll('.family').forEach((f) => {
-      const open = f.dataset.family === fam;
-      f.classList.toggle('open', open);
-      f.querySelector('.family-btn').setAttribute('aria-expanded', open);
-    });
-    const el = fam && document.querySelector('.family[data-family="' + CSS.escape(fam) + '"]');
-    if (el) el.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'nearest' });
+
+  function soundInfo(id) { return SM.INSTRUMENT_BY_ID[id] || SM.DRUM_BY_ID[id]; }
+  function usedIds() {
+    const u = new Set();
+    notes.forEach((n) => u.add(n.i));
+    drums.forEach((k) => u.add(k.split('|')[1]));
+    return u;
+  }
+  function saveKit() { try { localStorage.setItem(KIT_KEY, JSON.stringify(kit)); } catch (e) { /* ignore */ } }
+  // Anything a song uses is added to the kit, so its notes always have a chip and a row.
+  function ensureKitHasUsed() {
+    let changed = false;
+    usedIds().forEach((id) => { if (soundInfo(id) && !kit.includes(id)) { kit.push(id); changed = true; } });
+    kit = kit.filter((id) => soundInfo(id));
+    if (changed) saveKit();
+    return changed;
   }
 
   function buildPalette() {
     const pal = $('#palette');
     pal.innerHTML = '';
-    const families = [];
-    SM.INSTRUMENTS.forEach((i) => { if (!families.includes(i.family)) families.push(i.family); });
-    families.forEach((fam) => {
-      const group = document.createElement('div');
-      group.className = 'family';
-      group.dataset.family = fam;
-      const h = document.createElement('button');
-      h.className = 'family-btn';
-      h.innerHTML = '<span class="fi"></span><span class="fn"></span>';
-      SM.renderIcon(h.querySelector('.fi'), FAMILY_ICONS[fam] || '🎵');
-      h.querySelector('.fn').textContent = fam;
-      h.addEventListener('click', () => openFamily(openFam === fam ? null : fam));
-      group.appendChild(h);
-      SM.INSTRUMENTS.filter((i) => i.family === fam).forEach((inst) => {
-        const b = document.createElement('button');
-        b.className = 'chip';
-        b.dataset.id = inst.id;
-        b.style.setProperty('--c', inst.color);
-        b.innerHTML = '<span class="dot"></span><span class="nm"></span><span class="count"></span>';
-        SM.renderIcon(b.querySelector('.dot'), inst.icon);
-        b.querySelector('.nm').textContent = inst.name;
-        b.addEventListener('click', () => selectInstrument(inst.id, true));
-        group.appendChild(b);
-      });
-      pal.appendChild(group);
-    });
     const er = document.createElement('button');
     er.className = 'chip eraser';
     er.dataset.id = 'eraser';
     er.innerHTML = '<span class="dot">🧽</span><span class="nm">Eraser</span>';
     er.addEventListener('click', () => selectInstrument('eraser'));
-    pal.prepend(er);
+    pal.appendChild(er);
+    kit.forEach((id) => {
+      const info = soundInfo(id);
+      const drum = isDrum(id);
+      const b = document.createElement('button');
+      b.className = 'chip' + (drum ? ' drum-chip' : '');
+      b.dataset.id = id;
+      b.style.setProperty('--c', drum ? '#ff8a3d' : info.color);
+      b.innerHTML = '<span class="dot"></span><span class="nm"></span><span class="count"></span>';
+      SM.renderIcon(b.querySelector('.dot'), info.icon);
+      b.querySelector('.nm').textContent = info.name;
+      b.title = drum ? info.name + ': tap to hear it, then tap its row below to add beats' : info.name;
+      b.addEventListener('click', () => (drum ? tapDrumChip(id, b) : selectInstrument(id, true)));
+      pal.appendChild(b);
+    });
+    const more = document.createElement('button');
+    more.className = 'chip more-chip';
+    more.innerHTML = '<span class="dot">➕</span><span class="nm">More sounds</span>';
+    more.addEventListener('click', openTray);
+    pal.appendChild(more);
+    if (current !== 'eraser' && !kit.includes(current)) current = kit.find((k) => !isDrum(k)) || 'eraser';
     selectInstrument(current);
+  }
+
+  // Drums are painted straight onto their own row, so a drum chip just plays the sound
+  // and points at the row.
+  function tapDrumChip(id, chip) {
+    previewDrum(id);
+    chip.classList.remove('bump'); void chip.offsetWidth; chip.classList.add('bump');
+    const i = SM.DRUMS.findIndex((d) => d.id === id);
+    const row = document.querySelectorAll('.drum-row')[i];
+    if (!row) return;
+    if (document.body.classList.contains('drums-hidden')) $('#toggle-drums').click();
+    const ds = $('#drum-scroll');
+    ds.scrollTop = row.offsetTop - ds.clientHeight / 2 + row.offsetHeight / 2;
+    row.classList.remove('flash'); void row.offsetWidth; row.classList.add('flash');
+  }
+
+  // ---------------------------------------------------------------- the sound tray
+  function buildTray() {
+    const list = $('#tray-list');
+    list.innerHTML = '';
+    const section = (title, icon, items) => {
+      const h = document.createElement('h3');
+      h.innerHTML = '<span class="ti"></span><span></span>';
+      SM.renderIcon(h.querySelector('.ti'), icon);
+      h.lastChild.textContent = title;
+      const grid = document.createElement('div');
+      grid.className = 'tray-grid';
+      items.forEach((it) => {
+        const drum = isDrum(it.id);
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'tray-item' + (kit.includes(it.id) ? ' in' : '');
+        b.dataset.id = it.id;
+        b.style.setProperty('--c', drum ? '#ff8a3d' : it.color);
+        b.innerHTML = '<span class="dot"></span><span class="nm"></span><span class="tray-check">✓</span>';
+        SM.renderIcon(b.querySelector('.dot'), it.icon);
+        b.querySelector('.nm').textContent = it.name;
+        b.addEventListener('click', () => toggleKit(it.id, b));
+        grid.appendChild(b);
+      });
+      list.append(h, grid);
+    };
+    const families = [];
+    SM.INSTRUMENTS.forEach((i) => { if (!families.includes(i.family)) families.push(i.family); });
+    families.forEach((f) => section(f, FAMILY_ICONS[f] || '🎵', SM.INSTRUMENTS.filter((i) => i.family === f)));
+    SM.DRUM_GROUPS.forEach((g) => section(g.name, g.icon, SM.DRUMS.filter((d) => d.group === g.name)));
+  }
+  function openTray() { buildTray(); $('#sound-tray').showModal(); }
+  function toggleKit(id, btn) {
+    if (kit.includes(id)) {
+      if (usedIds().has(id)) {
+        toast(soundInfo(id).name + ' is in your song. Erase its notes first, then you can put it away.');
+        return;
+      }
+      kit = kit.filter((k) => k !== id);
+    } else {
+      kit.push(id);
+      if (isDrum(id)) previewDrum(id);
+      else { preview(rows[Math.floor(rows.length / 2)] || 60, id); }
+    }
+    btn.classList.toggle('in', kit.includes(id));
+    saveKit();
+    buildPalette();
+    applyDrumRows();
   }
 
   const STYLE_TIPS = {
@@ -598,7 +682,6 @@
 
   function selectInstrument(id, audition) {
     current = id;
-    if (id !== 'eraser' && openFam === null) openFamily(SM.INSTRUMENT_BY_ID[id].family);
     if (audioReady && id !== 'eraser') voice(id); // start loading its recording
     document.querySelectorAll('.chip').forEach((c) => c.classList.toggle('selected', c.dataset.id === id));
     if (id !== 'eraser') {
@@ -618,6 +701,7 @@
   function updateUsedBadges() {
     const counts = {};
     notes.forEach((n) => { counts[n.i] = (counts[n.i] || 0) + 1; });
+    drums.forEach((k) => { const id = k.split('|')[1]; counts[id] = (counts[id] || 0) + 1; });
     document.querySelectorAll('.chip[data-id]').forEach((c) => {
       const el = c.querySelector('.count');
       if (!el) return;
@@ -625,16 +709,6 @@
       el.textContent = n ? n : '';
       c.classList.toggle('used', n > 0);
     });
-    // Each family button shows the colours of the instruments your song uses.
-    document.querySelectorAll('.family').forEach((f) => {
-      const used = SM.INSTRUMENTS.filter((i) => i.family === f.dataset.family && counts[i.id]);
-      const btn = f.querySelector('.family-btn');
-      let dots = btn.querySelector('.used-dots');
-      if (!dots) { dots = document.createElement('span'); dots.className = 'used-dots'; btn.appendChild(dots); }
-      dots.innerHTML = used.map((i) => '<i style="background:' + i.color + '"></i>').join('');
-      btn.classList.toggle('has-current', SM.INSTRUMENT_BY_ID[current] && SM.INSTRUMENT_BY_ID[current].family === f.dataset.family);
-    });
-    if (document.querySelector('.group-btn')) applyDrumGroups();
   }
 
   // ---------------------------------------------------------------- save / load / undo
@@ -659,6 +733,7 @@
       .map(([s, m, i, l, a]) => [s + '|' + m, { i, l: l || 1, a: a || 'n' }]));
     drums = new Set((data.drums || []).map(([s, d]) => s + '|' + d));
     visuals = { ...(data.vis || {}) };
+    if (ensureKitHasUsed() && document.querySelector('#palette .chip')) buildPalette();
     if (audioReady) new Set([...notes.values()].map((n) => n.i)).forEach((id) => voice(id)); // load before playback needs them
     if (rebuild || prev !== JSON.stringify(settings)) { syncSettingsUI(); buildGrid(); if (playing) { stop(); play(); } }
     else paintAll();
@@ -666,12 +741,7 @@
   function loadSample(song) {
     pushUndo(snapshot());
     const data = SM.sampleSongData(song, { noteNames: settings.noteNames });
-    // Fold the drum groups this song doesn't use, so its drums are easy to find.
-    const used = new Set(data.drums.map(([, id]) => (SM.DRUMS.find((d) => d.id === id) || {}).group));
-    closedGroups = new Set(SM.DRUM_GROUPS.map((g) => g.name).filter((g) => !used.has(g)));
-    try { localStorage.setItem('songmakerplus.closedGroups', JSON.stringify([...closedGroups])); } catch (e) { /* ignore */ }
     restore(data, true);
-    applyDrumGroups();
     save();
     $('#hint-text').textContent = song.icon + ' ' + song.tip;
     toast(song.name + ' is ready. Press play! (Undo brings your old song back.)');
@@ -823,8 +893,11 @@
     $('#undo').addEventListener('click', undo);
     $('#undo').disabled = true;
     $('#clear').addEventListener('click', () => {
-      if (!notes.size && !drums.size) return;
-      pushUndo(snapshot()); notes.clear(); drums.clear(); paintAll(); save();
+      if (!notes.size && !drums.size && settings.bars === defaults.bars) return;
+      pushUndo(snapshot()); notes.clear(); drums.clear();
+      // A cleared song starts again small: one bar of 4 beats.
+      ['bars', 'beatsPerBar', 'subdivision', 'startOctave', 'octaves'].forEach((k) => { settings[k] = defaults[k]; });
+      syncSettingsUI(); buildGrid(); save();
       toast('Cleared. Tap Undo to bring it back.');
     });
     $('#open-settings').addEventListener('click', () => $('#settings').showModal());
@@ -840,12 +913,14 @@
       b.addEventListener('click', () => { $('#song-menu').close(); loadSample(song); });
       $('#sample-songs').appendChild(b);
     });
+    $('#close-tray').addEventListener('click', () => $('#sound-tray').close());
     $('#close-song').addEventListener('click', () => $('#song-menu').close());
     $('#share').addEventListener('click', () => { $('#song-menu').close(); shareLink(); });
     $('#export').addEventListener('click', () => { $('#song-menu').close(); exportFile(); });
     $('#import').addEventListener('change', (e) => { $('#song-menu').close(); if (e.target.files[0]) importFile(e.target.files[0]); e.target.value = ''; });
     $('#toggle-drums').addEventListener('click', () => {
       document.body.classList.toggle('drums-hidden');
+      fitRows();
       $('#toggle-drums').setAttribute('aria-expanded', !document.body.classList.contains('drums-hidden'));
     });
 
@@ -859,6 +934,7 @@
     const fitToScreen = () => {
       const h = window.visualViewport ? window.visualViewport.height : window.innerHeight;
       document.documentElement.style.setProperty('--app-h', Math.round(h) + 'px');
+      requestAnimationFrame(fitRows);
     };
     fitToScreen();
     window.addEventListener('resize', fitToScreen);
