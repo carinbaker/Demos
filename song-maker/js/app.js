@@ -17,7 +17,11 @@
     '#21b6c2', '#3a86ff', '#5e60ce', '#9b5de5', '#f15bb5'];
   const SOLFEGE = ['Do', 'Di', 'Re', 'Ri', 'Mi', 'Fa', 'Fi', 'Sol', 'Si', 'La', 'Li', 'Ti'];
   let settings = { ...defaults };
-  let notes = new Map();  // "step|midi" -> instrument id
+  // "step|midi" -> { i: instrument id, l: length in steps, a: style }
+  //   style 'n' normal, 's' smooth (legato), 'b' bouncy (staccato). Long (held) notes have l > 1.
+  let notes = new Map();
+  let owner = new Map();  // "step|midi" of every covered cell -> key of the note covering it
+  let noteStyle = 'n';    // the style new notes get: 'n', 'long', 's' or 'b'
   let drums = new Set();  // "step|drumId"
   let current = 'piano';  // selected instrument id, or 'eraser'
   let rows = [];          // MIDI notes, lowest first
@@ -51,7 +55,7 @@
     const drumBus = new Tone.Gain(1).connect(limiter);
     SM.DRUMS.forEach((d) => { drumVoices[d.id] = d.make(drumBus); });
     // Start loading recordings for the instruments this song uses.
-    new Set([current, ...notes.values()]).forEach((id) => { if (SM.INSTRUMENT_BY_ID[id]) voice(id); });
+    new Set([current, ...[...notes.values()].map((n) => n.i)]).forEach((id) => { if (SM.INSTRUMENT_BY_ID[id]) voice(id); });
   }
 
   // Recorded instruments report their loading progress here; the chip shows it.
@@ -95,14 +99,21 @@
 
   function onStep(time) {
     const step = playStep;
-    // Group melody notes by instrument so each voice gets one chord call.
-    const byInst = {};
+    // Group melody notes by instrument and length so each voice gets one chord call.
+    const groups = {};
+    const one = stepDuration();
     for (const midi of rows) {
-      const inst = notes.get(step + '|' + midi);
-      if (inst) (byInst[inst] = byInst[inst] || []).push(Tone.Frequency(midi, 'midi').toFrequency());
+      const n = notes.get(step + '|' + midi);
+      if (!n) continue;
+      const len = Math.min(n.l || 1, totalSteps - step);
+      // Smooth (legato) notes last a little longer so they run into the next one;
+      // bouncy (staccato) notes are cut short.
+      const dur = n.a === 'b' ? one * 0.3 : n.a === 's' ? one * len * 1.15 : one * len * 0.95;
+      const g = n.i + '|' + dur.toFixed(4) + '|' + (n.a === 'b' ? 1 : 0);
+      (groups[g] = groups[g] || { inst: n.i, dur, exact: n.a === 'b', freqs: [] })
+        .freqs.push(Tone.Frequency(midi, 'midi').toFrequency());
     }
-    const dur = stepDuration() * 0.95;
-    for (const inst in byInst) voice(inst).play(byInst[inst], dur, time);
+    for (const g in groups) voice(groups[g].inst).play(groups[g].freqs, groups[g].dur, time, groups[g].exact);
     for (const d of SM.DRUMS) if (drums.has(step + '|' + d.id)) drumVoices[d.id].play(time);
     Tone.getDraw().schedule(() => { if (playing) showPlayhead(step); }, time);
     playStep = (playStep + 1) % totalSteps;
@@ -198,6 +209,10 @@
       ruler.appendChild(c);
     }
     mg.appendChild(ruler);
+    const slurs = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    slurs.id = 'slurs';
+    slurs.setAttribute('class', 'slurs');
+    mg.appendChild(slurs);
     melodyCells = rows.map(() => []);
     for (let r = rows.length - 1; r >= 0; r--) {
       const midi = rows[r];
@@ -226,13 +241,28 @@
     const dg = $('#drum-grid');
     dg.innerHTML = '';
     drumCells = SM.DRUMS.map(() => []);
+    let lastGroup = null;
     SM.DRUMS.forEach((d, i) => {
+      if (d.group && d.group !== lastGroup) {
+        lastGroup = d.group;
+        const g = SM.DRUM_GROUPS.find((x) => x.name === d.group) || { name: d.group, icon: '' };
+        const head = document.createElement('div');
+        head.className = 'row group-row';
+        const btn = document.createElement('button');
+        btn.className = 'group-btn';
+        btn.dataset.group = d.group;
+        btn.textContent = g.icon + ' ' + g.name;
+        btn.addEventListener('click', () => toggleDrumGroup(d.group));
+        head.appendChild(btn);
+        dg.appendChild(head);
+      }
       const row = document.createElement('div');
       row.className = 'row drum-row';
+      row.dataset.group = d.group || '';
       const label = document.createElement('div');
       label.className = 'label';
       label.innerHTML = '<span class="ic"></span><span class="dn"></span>';
-      label.querySelector('.ic').textContent = d.icon || '';
+      SM.renderIcon(label.querySelector('.ic'), d.icon);
       label.querySelector('.dn').textContent = d.name;
       label.title = d.name;
       row.appendChild(label);
@@ -245,28 +275,111 @@
       }
       dg.appendChild(row);
     });
+    applyDrumGroups();
     paintAll();
+  }
+
+  // Which cells each note covers (long notes cover several).
+  function rebuildOwners() {
+    owner = new Map();
+    notes.forEach((n, k) => {
+      const [s, m] = k.split('|').map(Number);
+      for (let j = 0; j < (n.l || 1); j++) owner.set((s + j) + '|' + m, k);
+    });
   }
 
   function paintMelodyCell(r, s) {
     const cell = melodyCells[r] && melodyCells[r][s];
     if (!cell) return;
-    const inst = notes.get(s + '|' + rows[r]);
-    if (inst) {
+    const k = s + '|' + rows[r];
+    const n = notes.get(k);
+    const own = owner.get(k);
+    cell.classList.toggle('tail', !!own && own !== k);
+    if (n) {
+      const len = Math.min(n.l || 1, totalSteps - s);
       cell.classList.add('on');
-      cell.style.setProperty('--note', SM.INSTRUMENT_BY_ID[inst].color);
+      cell.classList.toggle('long', len > 1);
+      cell.classList.toggle('st-smooth', n.a === 's');
+      cell.classList.toggle('st-bouncy', n.a === 'b');
+      cell.style.setProperty('--note', SM.INSTRUMENT_BY_ID[n.i].color);
+      cell.style.setProperty('--len', len);
     } else {
-      cell.classList.remove('on');
+      cell.classList.remove('on', 'long', 'st-smooth', 'st-bouncy');
       cell.style.removeProperty('--note');
+      cell.style.removeProperty('--len');
     }
   }
+  function paintRow(r) {
+    for (let s = 0; s < totalSteps; s++) paintMelodyCell(r, s);
+  }
+
+  // Curved lines (slurs) joining smooth notes of the same instrument that follow each other.
+  let slurQueued = false;
+  function drawSlurs() {
+    if (slurQueued) return;
+    slurQueued = true;
+    requestAnimationFrame(() => {
+      slurQueued = false;
+      const svg = $('#slurs');
+      if (!svg) return;
+      const grid = $('#melody-grid');
+      svg.setAttribute('width', grid.scrollWidth);
+      svg.setAttribute('height', grid.scrollHeight);
+      const parts = [];
+      const rowOf = new Map(rows.map((m, i) => [m, i]));
+      notes.forEach((n, k) => {
+        if (n.a !== 's') return;
+        const [s, m] = k.split('|').map(Number);
+        const end = s + (n.l || 1);
+        if (!rowOf.has(m) || end >= totalSteps) return;
+        // Find the next smooth note of the same instrument starting right after this one.
+        let best = null;
+        rows.forEach((m2) => {
+          const n2 = notes.get(end + '|' + m2);
+          if (n2 && n2.a === 's' && n2.i === n.i && (best === null || Math.abs(m2 - m) < Math.abs(best - m))) best = m2;
+        });
+        if (best === null) return;
+        const a = melodyCells[rowOf.get(m)][end - 1], b = melodyCells[rowOf.get(best)][end];
+        if (!a || !b) return;
+        // An arc from the end of one note to the start of the next, curving over the top.
+        const x1 = a.offsetLeft + a.offsetWidth * 0.6, y1 = a.offsetTop + 2;
+        const x2 = b.offsetLeft + b.offsetWidth * 0.4, y2 = b.offsetTop + 2;
+        const cx = (x1 + x2) / 2, cy = Math.min(y1, y2) - 10 - Math.abs(y1 - y2) * 0.25;
+        parts.push('<path d="M' + x1 + ' ' + y1 + ' Q' + cx + ' ' + cy + ' ' + x2 + ' ' + y2 +
+          '" stroke="' + SM.INSTRUMENT_BY_ID[n.i].color + '"/>');
+      });
+      svg.innerHTML = parts.join('');
+    });
+  }
+  // Fold-up percussion groups (remembered on this device). Hidden rows still play.
+  let closedGroups = new Set();
+  try { closedGroups = new Set(JSON.parse(localStorage.getItem('songmakerplus.closedGroups') || '[]')); } catch (e) { /* ignore */ }
+  function applyDrumGroups() {
+    document.querySelectorAll('.drum-row').forEach((row) => row.classList.toggle('folded', closedGroups.has(row.dataset.group)));
+    document.querySelectorAll('.group-btn').forEach((b) => {
+      const closed = closedGroups.has(b.dataset.group);
+      b.classList.toggle('closed', closed);
+      b.setAttribute('aria-expanded', !closed);
+      // Show how many hits are hiding in a folded group.
+      const n = [...drums].filter((k) => { const d = SM.DRUMS.find((x) => x.id === k.split('|')[1]); return d && d.group === b.dataset.group; }).length;
+      b.dataset.count = closed && n ? n : '';
+    });
+  }
+  function toggleDrumGroup(name) {
+    closedGroups.has(name) ? closedGroups.delete(name) : closedGroups.add(name);
+    try { localStorage.setItem('songmakerplus.closedGroups', JSON.stringify([...closedGroups])); } catch (e) { /* ignore */ }
+    applyDrumGroups();
+  }
+
   function paintDrumCell(i, s) {
     const cell = drumCells[i] && drumCells[i][s];
     if (!cell) return;
     cell.classList.toggle('on', drums.has(s + '|' + SM.DRUMS[i].id));
   }
   function paintAll() {
+    rebuildOwners();
     for (let r = 0; r < rows.length; r++) for (let s = 0; s < totalSteps; s++) paintMelodyCell(r, s);
+    drawSlurs();
     for (let i = 0; i < SM.DRUMS.length; i++) for (let s = 0; s < totalSteps; s++) paintDrumCell(i, s);
     updateUsedBadges();
   }
@@ -286,20 +399,56 @@
   function applyToCell(cell, isFirst) {
     const kind = cell.dataset.kind, r = +cell.dataset.r, s = +cell.dataset.s;
     const key = kind + r + '|' + s;
-    if (stroke.touched.has(key)) return;
+    if (stroke.mode !== 'long' && stroke.touched.has(key)) return;
     stroke.touched.add(key);
 
     if (kind === 'm') {
-      const k = s + '|' + rows[r];
-      const existing = notes.get(k);
+      const cellKey = s + '|' + rows[r];
+      const ownKey = owner.get(cellKey);      // the note covering this cell, if any
+      const existing = ownKey ? notes.get(ownKey) : null;
       if (isFirst) {
-        stroke.mode = (current === 'eraser' || existing === current) ? 'erase' : 'add';
+        const style = noteStyle === 'long' ? 'n' : noteStyle;
+        const same = existing && existing.i === current && (existing.a || 'n') === style &&
+          ((existing.l || 1) > 1) === (noteStyle === 'long');
+        stroke.mode = (current === 'eraser' || same) ? 'erase' : noteStyle === 'long' ? 'long' : 'add';
         stroke.kind = 'm';
+        stroke.row = r;
+        stroke.start = s;
       }
       if (stroke.kind !== 'm') return;
-      if (stroke.mode === 'erase') { notes.delete(k); }
-      else { notes.set(k, current); preview(rows[r], current); popCell(melodyCells[r][s]); }
-      paintMelodyCell(r, s);
+      if (stroke.mode === 'erase') {
+        if (ownKey) notes.delete(ownKey);
+      } else if (stroke.mode === 'long') {
+        if (isFirst) {
+          if (ownKey) notes.delete(ownKey);
+          notes.set(cellKey, { i: current, l: 1, a: 'n' });
+          preview(rows[r], current);
+          popCell(melodyCells[r][s]);
+        } else {
+          // Stretch (or shrink) the long note to reach this step, stopping at another note.
+          const startKey = stroke.start + '|' + rows[stroke.row];
+          const n = notes.get(startKey);
+          if (!n) return;
+          let len = Math.max(1, s - stroke.start + 1);
+          for (let j = 1; j < len; j++) {
+            const o = owner.get((stroke.start + j) + '|' + rows[stroke.row]);
+            if (o && o !== startKey) { len = j; break; }
+          }
+          n.l = Math.min(len, totalSteps - stroke.start);
+        }
+        rebuildOwners();
+        paintRow(stroke.row);
+        drawSlurs();
+        return;
+      } else {
+        if (ownKey && ownKey !== cellKey) return; // don't paint over the middle of a long note
+        notes.set(cellKey, { i: current, l: 1, a: noteStyle === 'long' ? 'n' : noteStyle });
+        preview(rows[r], current);
+        popCell(melodyCells[r][s]);
+      }
+      rebuildOwners();
+      paintRow(r);
+      drawSlurs();
     } else {
       const k = s + '|' + SM.DRUMS[r].id;
       if (isFirst) {
@@ -375,6 +524,21 @@
   }
 
   // ---------------------------------------------------------------- instrument palette
+  const FAMILY_ICONS = { 'Keys': '🎹', 'Mallets & Bells': 'svg:xylophone', 'Guitars & Bass': '🎸', 'Strings': '🎻',
+    'Woodwinds': '🎷', 'Brass': '🎺', 'Synths & Pads': 'svg:synth' };
+  // Only one family of instruments is open at a time, so the list stays short.
+  let openFam = null;
+  function openFamily(fam) {
+    openFam = fam;
+    document.querySelectorAll('.family').forEach((f) => {
+      const open = f.dataset.family === fam;
+      f.classList.toggle('open', open);
+      f.querySelector('.family-btn').setAttribute('aria-expanded', open);
+    });
+    const el = fam && document.querySelector('.family[data-family="' + CSS.escape(fam) + '"]');
+    if (el) el.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'nearest' });
+  }
+
   function buildPalette() {
     const pal = $('#palette');
     pal.innerHTML = '';
@@ -383,9 +547,13 @@
     families.forEach((fam) => {
       const group = document.createElement('div');
       group.className = 'family';
-      const h = document.createElement('span');
-      h.className = 'family-name';
-      h.textContent = fam;
+      group.dataset.family = fam;
+      const h = document.createElement('button');
+      h.className = 'family-btn';
+      h.innerHTML = '<span class="fi"></span><span class="fn"></span>';
+      SM.renderIcon(h.querySelector('.fi'), FAMILY_ICONS[fam] || '🎵');
+      h.querySelector('.fn').textContent = fam;
+      h.addEventListener('click', () => openFamily(openFam === fam ? null : fam));
       group.appendChild(h);
       SM.INSTRUMENTS.filter((i) => i.family === fam).forEach((inst) => {
         const b = document.createElement('button');
@@ -393,7 +561,7 @@
         b.dataset.id = inst.id;
         b.style.setProperty('--c', inst.color);
         b.innerHTML = '<span class="dot"></span><span class="nm"></span><span class="count"></span>';
-        b.querySelector('.dot').textContent = inst.icon || '';
+        SM.renderIcon(b.querySelector('.dot'), inst.icon);
         b.querySelector('.nm').textContent = inst.name;
         b.addEventListener('click', () => selectInstrument(inst.id, true));
         group.appendChild(b);
@@ -409,13 +577,28 @@
     selectInstrument(current);
   }
 
+  const STYLE_TIPS = {
+    n: '🔵 Normal notes: tap or drag to paint.',
+    long: '➖ Long notes (held notes): press and drag sideways to stretch one note so it keeps sounding.',
+    s: '🌊 Smooth notes (legato) flow into each other with no gaps. A curved line (a slur) joins them.',
+    b: '🏀 Bouncy notes (staccato) are short and jumpy, with little gaps between them.',
+  };
+  function selectStyle(st, announce) {
+    noteStyle = st;
+    document.querySelectorAll('.style-btn').forEach((b) => b.classList.toggle('selected', b.dataset.style === st));
+    const hint = $('#hint-text');
+    if (hint) hint.textContent = STYLE_TIPS[st];
+    if (announce) toast(STYLE_TIPS[st]);
+  }
+
   function selectInstrument(id, audition) {
     current = id;
+    if (id !== 'eraser' && openFam === null) openFamily(SM.INSTRUMENT_BY_ID[id].family);
     if (audioReady && id !== 'eraser') voice(id); // start loading its recording
     document.querySelectorAll('.chip').forEach((c) => c.classList.toggle('selected', c.dataset.id === id));
     if (id !== 'eraser') {
       document.documentElement.style.setProperty('--current', SM.INSTRUMENT_BY_ID[id].color);
-      $('#current-name').textContent = (SM.INSTRUMENT_BY_ID[id].icon || '') + ' ' + SM.INSTRUMENT_BY_ID[id].name;
+      $('#current-name').textContent = SM.INSTRUMENT_BY_ID[id].name;
       if (audition) {
         const mid = rows[Math.floor(rows.length / 2)] || 60;
         preview(mid, id);
@@ -423,12 +606,13 @@
     } else {
       $('#current-name').textContent = 'Eraser';
     }
+    updateUsedBadges();
   }
 
   // Small number on each chip showing how many notes use that instrument.
   function updateUsedBadges() {
     const counts = {};
-    notes.forEach((inst) => { counts[inst] = (counts[inst] || 0) + 1; });
+    notes.forEach((n) => { counts[n.i] = (counts[n.i] || 0) + 1; });
     document.querySelectorAll('.chip[data-id]').forEach((c) => {
       const el = c.querySelector('.count');
       if (!el) return;
@@ -436,13 +620,28 @@
       el.textContent = n ? n : '';
       c.classList.toggle('used', n > 0);
     });
+    // Each family button shows the colours of the instruments your song uses.
+    document.querySelectorAll('.family').forEach((f) => {
+      const used = SM.INSTRUMENTS.filter((i) => i.family === f.dataset.family && counts[i.id]);
+      const btn = f.querySelector('.family-btn');
+      let dots = btn.querySelector('.used-dots');
+      if (!dots) { dots = document.createElement('span'); dots.className = 'used-dots'; btn.appendChild(dots); }
+      dots.innerHTML = used.map((i) => '<i style="background:' + i.color + '"></i>').join('');
+      btn.classList.toggle('has-current', SM.INSTRUMENT_BY_ID[current] && SM.INSTRUMENT_BY_ID[current].family === f.dataset.family);
+    });
+    if (document.querySelector('.group-btn')) applyDrumGroups();
   }
 
   // ---------------------------------------------------------------- save / load / undo
   function snapshot() {
     return JSON.stringify({
       v: 1, settings,
-      notes: [...notes].map(([k, inst]) => { const [s, m] = k.split('|'); return [+s, +m, inst]; }),
+      notes: [...notes].map(([k, n]) => {
+        const [s, m] = k.split('|');
+        const out = [+s, +m, n.i];
+        if ((n.l || 1) > 1 || (n.a && n.a !== 'n')) out.push(n.l || 1, n.a || 'n');
+        return out;
+      }),
       drums: [...drums].map((k) => { const [s, d] = k.split('|'); return [+s, d]; }),
     });
   }
@@ -450,9 +649,10 @@
     const data = typeof json === 'string' ? JSON.parse(json) : json;
     const prev = JSON.stringify(settings);
     settings = { ...defaults, ...(data.settings || {}) };
-    notes = new Map((data.notes || []).filter((n) => SM.INSTRUMENT_BY_ID[n[2]]).map(([s, m, i]) => [s + '|' + m, i]));
+    notes = new Map((data.notes || []).filter((n) => SM.INSTRUMENT_BY_ID[n[2]])
+      .map(([s, m, i, l, a]) => [s + '|' + m, { i, l: l || 1, a: a || 'n' }]));
     drums = new Set((data.drums || []).map(([s, d]) => s + '|' + d));
-    if (audioReady) new Set(notes.values()).forEach((id) => voice(id)); // load before playback needs them
+    if (audioReady) new Set([...notes.values()].map((n) => n.i)).forEach((id) => voice(id)); // load before playback needs them
     if (rebuild || prev !== JSON.stringify(settings)) { syncSettingsUI(); buildGrid(); if (playing) { stop(); play(); } }
     else paintAll();
   }
@@ -569,6 +769,9 @@
 
     initSettingsUI();
     buildPalette();
+    document.querySelectorAll('.style-btn').forEach((b) => b.addEventListener('click', () => selectStyle(b.dataset.style, true)));
+    selectStyle('n');
+    window.addEventListener('resize', drawSlurs);
     buildGrid();
 
     ['#melody-scroll', '#drum-scroll'].forEach((id) => {
