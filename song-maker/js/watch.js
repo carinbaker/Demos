@@ -284,6 +284,24 @@ window.SM = window.SM || {};
     if (inst && /bass|tuba/i.test(inst.name)) return 'palm';
     return (inst && FAMILY_FW[inst.family]) || 'peony';
   }
+  // Real firework colours (each comes from a different metal salt in a real shell), plus rainbow.
+  const FW_COLORS = [
+    { id: 'red', name: 'Red', hex: '#ff2a3d' },
+    { id: 'orange', name: 'Orange', hex: '#ff8a1f' },
+    { id: 'gold', name: 'Gold', hex: '#ffc23a' },
+    { id: 'green', name: 'Green', hex: '#2fe36a' },
+    { id: 'blue', name: 'Blue', hex: '#2f6bff' },
+    { id: 'purple', name: 'Purple', hex: '#a845ff' },
+    { id: 'pink', name: 'Pink', hex: '#ff4fb8' },
+    { id: 'silver', name: 'Silver', hex: '#dfe6ff' },
+    { id: 'rainbow', name: 'Rainbow', hex: 'rainbow' },
+  ];
+  const RAINBOW = ['#ff2a3d', '#ff8a1f', '#ffd23a', '#2fe36a', '#2fa8ff', '#5b5bff', '#c04bff', '#ff4fb8'];
+  function chosenColor(id) {
+    const c = FW_COLORS.find((x) => x.id === SongMaker.visuals['fwc:' + id]);
+    return c ? c.hex : null;
+  }
+  function fwColorFor(id) { return chosenColor(id) || soundColor(id); }
   function soundColor(id) {
     const drum = SM.DRUM_BY_ID[id];
     if (drum) return GROUP_COLOR[drum.group] || '#ff8a3d';
@@ -305,8 +323,8 @@ window.SM = window.SM || {};
     const bar = Math.min(SongMaker.stepsPerBar || 8, SongMaker.totalSteps || 8);
     const x = W * (0.08 + 0.84 * ((it.s % bar) + 0.5) / bar) + (hash(it.id) - 0.5) * W * 0.05;
     const type = fwTypeFor(it.id);
-    if (SM.DRUM_BY_ID[it.id]) return { x, y: H * (DRUM_FW[it.id] || ['', 0.5])[1], type, color: soundColor(it.id), it };
-    return { x, y: H * (0.6 - 0.48 * (it.pitch === null ? 0.5 : it.pitch)), type, color: soundColor(it.id), it };
+    if (SM.DRUM_BY_ID[it.id]) return { x, y: H * (DRUM_FW[it.id] || ['', 0.5])[1], type, color: fwColorFor(it.id), custom: !!chosenColor(it.id), it };
+    return { x, y: H * (0.6 - 0.48 * (it.pitch === null ? 0.5 : it.pitch)), type, color: fwColorFor(it.id), custom: !!chosenColor(it.id), it };
   }
   function fwStep(step) {
     fwList = items();
@@ -333,7 +351,11 @@ window.SM = window.SM || {};
     rockets = rockets.filter((r) => Math.abs(r.x - f.x) > 1 || Math.abs(r.y - f.y) > 1);
     const U = Math.min(H, W) * 0.9;
     const { x, y, color } = f;
-    const bright = glow(color, 0.35);
+    const rainbow = color === 'rainbow';
+    const base = rainbow ? '#ffffff' : glow(color, 0.35);
+    const pick = () => rainbow ? glow(RAINBOW[Math.floor(Math.random() * RAINBOW.length)], 0.25) : base;
+    // Willow, strobe and crackle are gold or white by default, but take the colour if one was picked.
+    const tint = (classic) => f.custom ? pick() : classic;
     const len = f.it.len || 1, bouncy = f.it.a === 'b';
     const lifeK = bouncy ? 0.6 : 1 + Math.min(1.5, (len - 1) * 0.2); // long notes linger, bouncy ones are quick
     const ring = (n, fn) => { for (let i = 0; i < n; i++) fn((i / n) * Math.PI * 2 + Math.random() * 0.15, i); };
@@ -342,36 +364,36 @@ window.SM = window.SM || {};
     curRank = FW_SPREAD[f.type] || 3;
     switch (f.type) {
       case 'peony':
-        sphere(90, (dx, dy) => star({ x, y, vx: dx * U * 0.55, vy: dy * U * 0.55, life: 1.3 * lifeK, size: 2.8, color: bright, drag: 1.8 }));
+        sphere(90, (dx, dy) => star({ x, y, vx: dx * U * 0.55, vy: dy * U * 0.55, life: 1.3 * lifeK, size: 2.8, color: pick(), drag: 1.8 }));
         break;
       case 'chrysanthemum':
-        sphere(80, (dx, dy, i) => star({ x, y, vx: dx * U * 0.6, vy: dy * U * 0.6, life: 1.7 * lifeK, size: 2.2, color: i % 3 ? bright : WHITE, drag: 1.6, tail: 9, shed: 0.15 }));
+        sphere(80, (dx, dy, i) => star({ x, y, vx: dx * U * 0.6, vy: dy * U * 0.6, life: 1.7 * lifeK, size: 2.2, color: i % 3 ? pick() : WHITE, drag: 1.6, tail: 9, shed: 0.15 }));
         break;
       case 'willow':
-        sphere(70, (dx, dy) => star({ x, y, vx: dx * U * 0.42, vy: dy * U * 0.42, life: 3.0 * lifeK, size: 1.8, color: GOLD, drag: 2.6, grav: 0.2, tail: 22 }));
+        sphere(70, (dx, dy) => star({ x, y, vx: dx * U * 0.42, vy: dy * U * 0.42, life: 3.0 * lifeK, size: 1.8, color: tint(GOLD), drag: 2.6, grav: 0.2, tail: 22 }));
         break;
       case 'palm':
-        ring(8, (a) => star({ x, y, vx: Math.cos(a) * U * 0.62, vy: Math.sin(a) * U * 0.62 - U * 0.05, life: 1.9 * lifeK, size: 4.5, color: bright, drag: 1.5, grav: 0.22, tail: 16, shed: 0.6 }));
+        ring(8, (a) => star({ x, y, vx: Math.cos(a) * U * 0.62, vy: Math.sin(a) * U * 0.62 - U * 0.05, life: 1.9 * lifeK, size: 4.5, color: pick(), drag: 1.5, grav: 0.22, tail: 16, shed: 0.6 }));
         break;
       case 'ring': {
         const tilt = Math.random() * Math.PI, squash = 0.35 + Math.random() * 0.3;
         ring(56, (a) => {
           const rx = Math.cos(a), ry = Math.sin(a) * squash;
-          star({ x, y, vx: (rx * Math.cos(tilt) - ry * Math.sin(tilt)) * U * 0.5, vy: (rx * Math.sin(tilt) + ry * Math.cos(tilt)) * U * 0.5, life: 1.3 * lifeK, size: 2.8, color: bright, drag: 1.7 });
+          star({ x, y, vx: (rx * Math.cos(tilt) - ry * Math.sin(tilt)) * U * 0.5, vy: (rx * Math.sin(tilt) + ry * Math.cos(tilt)) * U * 0.5, life: 1.3 * lifeK, size: 2.8, color: pick(), drag: 1.7 });
         });
         break;
       }
       case 'crossette':
-        ring(10, (a) => star({ x, y, vx: Math.cos(a) * U * 0.42, vy: Math.sin(a) * U * 0.42, life: 0.55, size: 3, color: bright, drag: 1.2, tail: 6, split: 1, lifeK }));
+        ring(10, (a) => star({ x, y, vx: Math.cos(a) * U * 0.42, vy: Math.sin(a) * U * 0.42, life: 0.55, size: 3, color: pick(), drag: 1.2, tail: 6, split: 1, lifeK }));
         break;
       case 'strobe':
-        sphere(55, (dx, dy) => star({ x, y, vx: dx * U * 0.38, vy: dy * U * 0.38, life: 2.0 * lifeK, size: 2.6, color: WHITE, drag: 2.4, grav: 0.06, blink: 8 + Math.random() * 8 }));
+        sphere(55, (dx, dy) => star({ x, y, vx: dx * U * 0.38, vy: dy * U * 0.38, life: 2.0 * lifeK, size: 2.6, color: tint(WHITE), drag: 2.4, grav: 0.06, blink: 8 + Math.random() * 8 }));
         break;
       case 'crackle':
-        sphere(50, (dx, dy) => star({ x, y, vx: dx * U * 0.4, vy: dy * U * 0.4, life: (0.45 + Math.random() * 0.35) * lifeK, size: 2.2, color: GOLD, drag: 2.2, crackle: 1 }));
+        sphere(50, (dx, dy) => star({ x, y, vx: dx * U * 0.4, vy: dy * U * 0.4, life: (0.45 + Math.random() * 0.35) * lifeK, size: 2.2, color: tint(GOLD), drag: 2.2, crackle: 1 }));
         break;
     }
-    flashes.push({ x, y, color: bright, age: 0, r: U * (f.type === 'palm' || f.type === 'peony' ? 0.07 : 0.05) });
+    flashes.push({ x, y, color: pick(), age: 0, r: U * (f.type === 'palm' || f.type === 'peony' ? 0.07 : 0.05) });
   }
 
   // Fireworks are drawn on their own layer that fades a little each frame, which leaves trails.
@@ -499,33 +521,36 @@ window.SM = window.SM || {};
   }
 
   // Small still pictures of each firework type for the picker.
-  function fwThumb(type, color) {
+  function fwThumb(type, color, custom) {
     const c = document.createElement('canvas');
     c.width = c.height = 96;
     const g = c.getContext('2d');
     g.fillStyle = '#0b0f30'; g.fillRect(0, 0, 96, 96);
     g.globalCompositeOperation = 'lighter'; g.lineCap = 'round';
-    const cx = 48, cy = 44, col = glow(color, 0.35);
+    const cx = 48, cy = 44, rb = color === 'rainbow';
+    let ci = 0;
+    const colF = () => rb ? RAINBOW[(ci++) % RAINBOW.length] : glow(color, 0.35);
+    const tintF = (classic) => custom ? colF() : classic;
     const line = (x1, y1, x2, y2, w, c2, a) => { g.globalAlpha = a; g.strokeStyle = c2; g.lineWidth = w; g.beginPath(); g.moveTo(x1, y1); g.lineTo(x2, y2); g.stroke(); };
     const dot = (x, y, r, c2, a) => { g.globalAlpha = a; g.fillStyle = c2; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); };
     for (let i = 0; i < 24; i++) {
       const a = (i / 24) * Math.PI * 2, ca = Math.cos(a), sa = Math.sin(a);
-      if (type === 'peony') dot(cx + ca * 30, cy + sa * 30, 2.6, col, 1), dot(cx + ca * 18, cy + sa * 18, 2, col, 0.7);
-      if (type === 'chrysanthemum') line(cx + ca * 8, cy + sa * 8, cx + ca * 32, cy + sa * 32, 1.6, i % 3 ? col : WHITE, 0.9);
-      if (type === 'willow') { g.globalAlpha = 0.85; g.strokeStyle = GOLD; g.lineWidth = 1.4; g.beginPath(); g.moveTo(cx, cy); g.quadraticCurveTo(cx + ca * 26, cy + sa * 26 - 4, cx + ca * 30, cy + sa * 22 + 26); g.stroke(); }
-      if (type === 'strobe' && i % 2 === 0) dot(cx + ca * (12 + (i * 7) % 20), cy + sa * (12 + (i * 11) % 20), 2.4, WHITE, i % 4 ? 1 : 0.3);
-      if (type === 'crackle') dot(cx + ca * (10 + (i * 13) % 22), cy + sa * (10 + (i * 5) % 22), 1.6, i % 2 ? GOLD : WHITE, 1);
+      if (type === 'peony') dot(cx + ca * 30, cy + sa * 30, 2.6, colF(), 1), dot(cx + ca * 18, cy + sa * 18, 2, colF(), 0.7);
+      if (type === 'chrysanthemum') line(cx + ca * 8, cy + sa * 8, cx + ca * 32, cy + sa * 32, 1.6, i % 3 ? colF() : WHITE, 0.9);
+      if (type === 'willow') { g.globalAlpha = 0.85; g.strokeStyle = tintF(GOLD); g.lineWidth = 1.4; g.beginPath(); g.moveTo(cx, cy); g.quadraticCurveTo(cx + ca * 26, cy + sa * 26 - 4, cx + ca * 30, cy + sa * 22 + 26); g.stroke(); }
+      if (type === 'strobe' && i % 2 === 0) dot(cx + ca * (12 + (i * 7) % 20), cy + sa * (12 + (i * 11) % 20), 2.4, tintF(WHITE), i % 4 ? 1 : 0.3);
+      if (type === 'crackle') dot(cx + ca * (10 + (i * 13) % 22), cy + sa * (10 + (i * 5) % 22), 1.6, i % 2 ? tintF(GOLD) : WHITE, 1);
     }
     if (type === 'palm') for (let i = 0; i < 7; i++) {
       const a = (i / 7) * Math.PI * 2 - Math.PI / 2;
-      g.globalAlpha = 1; g.strokeStyle = col; g.lineWidth = 3.5; g.beginPath(); g.moveTo(cx, cy);
+      g.globalAlpha = 1; g.strokeStyle = colF(); g.lineWidth = 3.5; g.beginPath(); g.moveTo(cx, cy);
       g.quadraticCurveTo(cx + Math.cos(a) * 24, cy + Math.sin(a) * 24 - 6, cx + Math.cos(a) * 34, cy + Math.sin(a) * 26 + 14); g.stroke();
     }
-    if (type === 'ring') for (let i = 0; i < 28; i++) { const a = (i / 28) * Math.PI * 2; dot(cx + Math.cos(a) * 32, cy + Math.sin(a) * 14, 2.2, col, 1); }
+    if (type === 'ring') for (let i = 0; i < 28; i++) { const a = (i / 28) * Math.PI * 2; dot(cx + Math.cos(a) * 32, cy + Math.sin(a) * 14, 2.2, colF(), 1); }
     if (type === 'crossette') for (let i = 0; i < 6; i++) {
       const a = (i / 6) * Math.PI * 2, px = cx + Math.cos(a) * 22, py = cy + Math.sin(a) * 22;
-      line(cx, cy, px, py, 1.6, col, 0.6);
-      for (let k = 0; k < 4; k++) { const b = a + Math.PI / 4 + k * Math.PI / 2; line(px, py, px + Math.cos(b) * 9, py + Math.sin(b) * 9, 1.6, col, 1); }
+      line(cx, cy, px, py, 1.6, colF(), 0.6);
+      for (let k = 0; k < 4; k++) { const b = a + Math.PI / 4 + k * Math.PI / 2; line(px, py, px + Math.cos(b) * 9, py + Math.sin(b) * 9, 1.6, colF(), 1); }
     }
     return c;
   }
@@ -560,22 +585,47 @@ window.SM = window.SM || {};
       const strip = document.createElement('div'); strip.className = 'pic-strip';
       if (modeName() === 'fireworks') {
         const curFw = fwTypeFor(id);
-        FW_TYPES.forEach((t) => {
-          const b = document.createElement('button');
-          b.type = 'button'; b.className = 'pic fw-pic' + (t.id === curFw ? ' on' : '');
-          b.title = t.name + ': ' + t.tip; b.setAttribute('aria-label', t.name);
-          b.appendChild(fwThumb(t.id, soundColor(id)));
-          const lab = document.createElement('span'); lab.textContent = t.short || t.name; b.appendChild(lab);
-          b.addEventListener('click', () => {
-            SongMaker.setVisual('fw:' + id, t.id);
-            strip.querySelectorAll('.pic').forEach((x) => x.classList.toggle('on', x === b));
-            // show it right away
-            sparks = sparks.filter(() => false);
-            burst({ x: W / 2, y: H * 0.42, type: t.id, color: soundColor(id), it: { len: 1 } });
+        const boom = (type) => {
+          sparks = sparks.filter(() => false);
+          burst({ x: W / 2, y: H * 0.42, type, color: fwColorFor(id), custom: !!chosenColor(id), it: { len: 1 } });
+        };
+        const fillTypes = () => {
+          strip.textContent = '';
+          const cur = fwTypeFor(id);
+          FW_TYPES.forEach((t) => {
+            const b = document.createElement('button');
+            b.type = 'button'; b.className = 'pic fw-pic' + (t.id === cur ? ' on' : '');
+            b.title = t.name + ': ' + t.tip; b.setAttribute('aria-label', t.name);
+            b.appendChild(fwThumb(t.id, fwColorFor(id), !!chosenColor(id)));
+            const lab = document.createElement('span'); lab.textContent = t.short || t.name; b.appendChild(lab);
+            b.addEventListener('click', () => {
+              SongMaker.setVisual('fw:' + id, t.id);
+              strip.querySelectorAll('.pic').forEach((x) => x.classList.toggle('on', x === b));
+              boom(t.id); // show it right away
+            });
+            strip.appendChild(b);
           });
-          strip.appendChild(b);
+        };
+        fillTypes();
+        // colour swatches: the sound's own colour first, then real firework colours
+        const colors = document.createElement('div'); colors.className = 'fw-colors';
+        const cur = SongMaker.visuals['fwc:' + id] || '';
+        [{ id: '', name: 'Its own color', hex: soundColor(id) }].concat(FW_COLORS).forEach((c) => {
+          const b = document.createElement('button');
+          b.type = 'button'; b.className = 'fw-swatch' + (c.id === cur ? ' on' : '') + (c.id === '' ? ' own' : '') + (c.id === 'rainbow' ? ' rainbow' : '');
+          b.title = c.name; b.setAttribute('aria-label', c.name + ' fireworks');
+          if (c.id !== 'rainbow') b.style.background = c.hex;
+          b.addEventListener('click', () => {
+            SongMaker.setVisual('fwc:' + id, c.id);
+            colors.querySelectorAll('.fw-swatch').forEach((x) => x.classList.toggle('on', x === b));
+            fillTypes();
+            boom(fwTypeFor(id));
+          });
+          colors.appendChild(b);
         });
-        row.append(head, strip);
+        const col = document.createElement('div'); col.className = 'fw-choices';
+        col.append(strip, colors);
+        row.append(head, col);
         list.appendChild(row);
         return;
       }
@@ -597,7 +647,10 @@ window.SM = window.SM || {};
   }
   function surprise() {
     if (modeName() === 'fireworks') {
-      usedSounds().forEach((id) => SongMaker.setVisual('fw:' + id, FW_TYPES[Math.floor(Math.random() * FW_TYPES.length)].id));
+      usedSounds().forEach((id) => {
+        SongMaker.setVisual('fw:' + id, FW_TYPES[Math.floor(Math.random() * FW_TYPES.length)].id);
+        SongMaker.setVisual('fwc:' + id, Math.random() < 0.3 ? '' : FW_COLORS[Math.floor(Math.random() * FW_COLORS.length)].id);
+      });
       if (!$('#watch-panel').hidden) buildPanel();
       return;
     }
